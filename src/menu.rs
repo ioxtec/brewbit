@@ -1,5 +1,5 @@
 use crate::brew::{self, Summary};
-use crate::settings;
+use crate::{brew::Trigger, platform, settings, settings::Preferences};
 use objc2::{
     DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -12,13 +12,13 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{MainThreadMarker, NSObject, NSString, NSTimer};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     process::Command,
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
-const INTERVAL: Duration = Duration::from_secs(6 * 3600);
+const IDLE_RETRY: Duration = Duration::from_secs(60);
 type Worker = JoinHandle<Result<Summary, String>>;
 
 struct State {
@@ -26,6 +26,7 @@ struct State {
     worker: RefCell<Option<Worker>>,
     timer: RefCell<Option<Retained<NSTimer>>>,
     verify: bool,
+    idle_deadline: Cell<Option<SystemTime>>,
 }
 
 define_class!(
@@ -38,12 +39,12 @@ define_class!(
     impl Controller {
         #[unsafe(method(checkNow:))]
         fn check_now(&self, _sender: &AnyObject) {
-            self.start();
+            self.start(Trigger::Manual);
         }
 
         #[unsafe(method(openSettings:))]
         fn open_settings(&self, _sender: &AnyObject) {
-            settings::show(self.mtm());
+            if settings::show(self.mtm()) { self.start(Trigger::Scheduled); }
         }
 
         #[unsafe(method(openTerminal:))]
@@ -64,12 +65,13 @@ define_class!(
 );
 
 impl Controller {
-    fn start(&self) {
+    fn start(&self, trigger: Trigger) {
         let state = self.ivars();
         if state.worker.borrow().is_some() {
             return;
         }
-        let verify = state.verify;
+        state.idle_deadline.set(None);
+        let prefs = Preferences::load();
         self.render(
             "arrow.triangle.2.circlepath",
             "Sprawdzam Homebrew…",
@@ -79,7 +81,7 @@ impl Controller {
         );
         state
             .worker
-            .replace(Some(thread::spawn(move || brew::check(verify))));
+            .replace(Some(thread::spawn(move || brew::check(trigger, prefs))));
         self.schedule(Duration::from_secs(2));
     }
     fn schedule(&self, delay: Duration) {
@@ -103,7 +105,15 @@ impl Controller {
         let state = self.ivars();
         let finished = state.worker.borrow().as_ref().map(Worker::is_finished);
         match finished {
-            None => return self.start(),
+            None if state
+                .idle_deadline
+                .get()
+                .is_some_and(|deadline| SystemTime::now() < deadline)
+                && !platform::idle() =>
+            {
+                return self.schedule(IDLE_RETRY);
+            }
+            None => return self.start(Trigger::Scheduled),
             Some(false) => return self.schedule(Duration::from_secs(2)),
             Some(true) => {}
         }
@@ -113,7 +123,12 @@ impl Controller {
             .unwrap()
             .join()
             .unwrap_or_else(|_| Err("Błąd wątku Homebrew".into()));
-        self.schedule(INTERVAL);
+        let waiting = result.as_ref().is_ok_and(|s| s.deferred);
+        let interval = Preferences::load().interval();
+        state
+            .idle_deadline
+            .set(waiting.then(|| SystemTime::now() + interval));
+        self.schedule(if waiting { IDLE_RETRY } else { interval });
         match result {
             Err(e) => self.render("exclamationmark.triangle", &e, &[], false, false),
             Ok(summary) => self.show_summary(summary),
@@ -123,7 +138,9 @@ impl Controller {
         }
     }
     fn show_summary(&self, summary: Summary) {
-        let (icon, title) = if summary.needs_admin {
+        let (icon, title) = if summary.deferred {
+            ("clock", "Czekam na 10 min bezczynności".to_owned())
+        } else if summary.needs_admin {
             ("lock.circle", "Wymagana zgoda administratora".to_owned())
         } else if summary.failed {
             ("exclamationmark.triangle", "Błąd aktualizacji".to_owned())
@@ -144,7 +161,7 @@ impl Controller {
             lines.extend(summary.updated.iter().map(|p| p.description()));
         }
         self.render(icon, &title, &lines, false, summary.needs_admin);
-        if summary.needs_admin && settings::auto_open() {
+        if summary.needs_admin && Preferences::load().open_terminal {
             settings::open_terminal(self.mtm());
         }
     }
@@ -193,7 +210,10 @@ impl Controller {
                 .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
                 .unwrap_or_default();
             add(
-                &format!("Ostatnia próba: {date}  ·  co 6 godz."),
+                &format!(
+                    "Ostatnia próba: {date}  ·  co {} godz.",
+                    Preferences::load().hours
+                ),
                 None,
                 false,
             );
@@ -206,7 +226,7 @@ impl Controller {
                 true,
             );
         }
-        add("Ustawienia…", Some(sel!(openSettings:)), true);
+        add("Ustawienia…", Some(sel!(openSettings:)), !busy);
         add("Sprawdź i uaktualnij", Some(sel!(checkNow:)), !busy);
         add(
             "Otwórz dziennik",
@@ -228,12 +248,17 @@ pub fn run(verify: bool) {
         worker: RefCell::new(None),
         timer: RefCell::new(None),
         verify,
+        idle_deadline: Cell::new(None),
     });
     // SAFETY: Initialize NSObject exactly once and use a matching NSTimer selector.
     let controller: Retained<Controller> = unsafe { msg_send![super(obj), init] };
     if verify {
         settings::verify_dialog(mtm);
     }
-    controller.start();
+    controller.start(if verify {
+        Trigger::Verify
+    } else {
+        Trigger::Scheduled
+    });
     app.run();
 }

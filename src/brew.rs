@@ -1,3 +1,4 @@
+use crate::{platform, settings::Preferences};
 use serde::Deserialize;
 use std::{
     env,
@@ -24,7 +25,7 @@ pub struct Package {
 
 impl Package {
     fn eligible(&self) -> bool {
-        !self.pinned && self.current_version != "latest"
+        !self.pinned
     }
 
     pub fn description(&self) -> String {
@@ -44,34 +45,82 @@ pub struct Summary {
     pub remaining: Vec<Package>,
     pub failed: bool,
     pub needs_admin: bool,
+    pub deferred: bool,
 }
 
 type Result<T> = std::result::Result<T, String>;
 
-fn scan(run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>) -> Result<Vec<Package>> {
-    let json = run(&["outdated", "--json", "--greedy-auto-updates"])?;
+#[derive(Clone, Copy, PartialEq)]
+pub enum Trigger {
+    Verify,
+    Scheduled,
+    Manual,
+}
+
+#[derive(Clone, Copy)]
+struct Plan {
+    trigger: Trigger,
+    prefs: Preferences,
+}
+
+#[derive(PartialEq, Debug)]
+enum Action {
+    Report,
+    WaitForIdle,
+    Install,
+}
+
+impl Plan {
+    fn flag(self) -> &'static str {
+        if self.prefs.include_self_updating {
+            "--greedy"
+        } else {
+            "--greedy-latest"
+        }
+    }
+
+    fn action(self, idle: impl FnOnce() -> bool) -> Action {
+        match self.trigger {
+            Trigger::Verify => Action::Report,
+            Trigger::Manual => Action::Install,
+            Trigger::Scheduled if !self.prefs.automatic => Action::Report,
+            Trigger::Scheduled if self.prefs.idle_only && !idle() => Action::WaitForIdle,
+            Trigger::Scheduled => Action::Install,
+        }
+    }
+}
+
+fn scan(plan: Plan, run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>) -> Result<Vec<Package>> {
+    let json = run(&["outdated", "--json", plan.flag()])?;
     let mut report: Report = serde_json::from_slice(&json)
         .map_err(|e| format!("Nieprawidłowy raport Homebrew ({e})"))?;
     report.formulae.append(&mut report.casks);
     Ok(report.formulae)
 }
 
-fn cycle(verify: bool, mut run: impl FnMut(&[&str]) -> Result<Vec<u8>>) -> Result<Summary> {
-    if !verify {
+fn cycle(
+    plan: Plan,
+    idle: impl FnOnce() -> bool,
+    mut run: impl FnMut(&[&str]) -> Result<Vec<u8>>,
+) -> Result<Summary> {
+    if plan.trigger != Trigger::Verify {
         run(&["update"])?;
     }
-    let before = scan(&mut run)?;
-    if verify || !before.iter().any(Package::eligible) {
+    let before = scan(plan, &mut run)?;
+    let available = before.iter().any(Package::eligible);
+    let action = plan.action(idle);
+    if action != Action::Install || !available {
         return Ok(Summary {
             updated: vec![],
             remaining: before,
             failed: false,
             needs_admin: false,
+            deferred: available && action == Action::WaitForIdle,
         });
     }
     // A partial upgrade can succeed for some packages. Always check the result again.
-    let failed = run(&["upgrade", "--greedy-auto-updates"]).is_err();
-    let remaining = scan(&mut run)?;
+    let failed = run(&["upgrade", plan.flag()]).is_err();
+    let remaining = scan(plan, &mut run)?;
     let updated = before
         .into_iter()
         .filter(|p| p.eligible() && !remaining.iter().any(|r| r.name == p.name))
@@ -81,6 +130,7 @@ fn cycle(verify: bool, mut run: impl FnMut(&[&str]) -> Result<Vec<u8>>) -> Resul
         remaining,
         failed,
         needs_admin: false,
+        deferred: false,
     })
 }
 
@@ -97,12 +147,12 @@ fn requires_admin(stderr: &[u8]) -> bool {
     })
 }
 
-pub fn check(verify: bool) -> Result<Summary> {
+pub fn check(trigger: Trigger, prefs: Preferences) -> Result<Summary> {
     let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
         .into_iter()
         .find(|p| Path::new(p).is_file())
         .ok_or("Nie znaleziono Homebrew")?;
-    let path = if verify {
+    let path = if trigger == Trigger::Verify {
         log_path().with_file_name("Brewbit-verify.log")
     } else {
         log_path()
@@ -111,7 +161,7 @@ pub fn check(verify: bool) -> Result<Summary> {
     fs::create_dir_all(path.parent().unwrap()).map_err(io_error)?;
     let mut log = File::create(path).map_err(io_error)?;
     let mut needs_admin = false;
-    let mut result = cycle(verify, |args| {
+    let mut result = cycle(Plan { trigger, prefs }, platform::idle, |args| {
         writeln!(log, "$ brew {}", args.join(" ")).map_err(io_error)?;
         let output = Command::new(brew)
             .args(args)
@@ -122,6 +172,7 @@ pub fn check(verify: bool) -> Result<Summary> {
             .env("HOMEBREW_NO_AUTO_UPDATE", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env_remove("HOMEBREW_UPGRADE_GREEDY")
+            .env_remove("HOMEBREW_UPGRADE_AUTO_UPDATES_CASKS")
             .stdin(Stdio::null())
             .env("LC_MESSAGES", "C")
             .output()
@@ -147,6 +198,7 @@ pub fn check(verify: bool) -> Result<Summary> {
             summary.needs_admin = true;
             "Administrator authentication required"
         }
+        Ok(summary) if summary.deferred => "Waiting for idle",
         Ok(summary) if summary.failed => "Upgrade failed",
         Ok(_) => "Scan complete",
         Err(_) => "Scan failed",
@@ -158,6 +210,76 @@ pub fn check(verify: bool) -> Result<Summary> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn scheduled() -> Plan {
+        Plan {
+            trigger: Trigger::Scheduled,
+            prefs: Preferences {
+                hours: 6,
+                automatic: true,
+                idle_only: true,
+                include_self_updating: true,
+                open_terminal: false,
+            },
+        }
+    }
+
+    #[test]
+    fn idle_and_manual_policy() {
+        let mut plan = scheduled();
+        assert_eq!(plan.flag(), "--greedy");
+        let summary = cycle(
+            plan,
+            || false,
+            |args| {
+                assert_ne!(args[0], "upgrade");
+                Ok(OLD.into())
+            },
+        )
+        .unwrap();
+        assert!(summary.deferred);
+        plan.prefs.automatic = false;
+        assert_eq!(plan.action(|| true), Action::Report);
+        plan.trigger = Trigger::Manual;
+        assert_eq!(plan.action(|| false), Action::Install);
+        plan.prefs.include_self_updating = false;
+        assert_eq!(plan.flag(), "--greedy-latest");
+    }
+
+    #[test]
+    fn background_policy_respects_activity() {
+        let mut plan = scheduled();
+        assert_eq!(plan.action(|| true), Action::Install);
+        assert_eq!(plan.action(|| false), Action::WaitForIdle);
+        plan.prefs.idle_only = false;
+        assert_eq!(plan.action(|| false), Action::Install);
+        plan.trigger = Trigger::Verify;
+        assert_eq!(plan.action(|| true), Action::Report);
+    }
+
+    #[test]
+    fn includes_unversioned_casks_reported_by_homebrew() {
+        let mut upgraded = false;
+        cycle(
+            scheduled(),
+            || true,
+            |args| {
+                assert_eq!(
+                    args.last(),
+                    Some(&if args[0] == "update" {
+                        "update"
+                    } else {
+                        "--greedy"
+                    })
+                );
+                if args[0] == "upgrade" {
+                    upgraded = true;
+                }
+                Ok(OLD.replace("\"2\"", "\"latest\"").into())
+            },
+        )
+        .unwrap();
+        assert!(upgraded);
+    }
     const EMPTY: &str = r#"{"formulae":[],"casks":[]}"#;
     const OLD: &str = r#"{"formulae":[],"casks":[{"name":"demo","installed_versions":["1"],"current_version":"2","pinned":false}]}"#;
 
@@ -178,11 +300,15 @@ mod tests {
             ("outdated", EMPTY),
         ]
         .into_iter();
-        let summary = cycle(false, |args| {
-            let (cmd, data) = steps.next().unwrap();
-            assert_eq!(args[0], cmd);
-            Ok(data.into())
-        })
+        let summary = cycle(
+            scheduled(),
+            || true,
+            |args| {
+                let (cmd, data) = steps.next().unwrap();
+                assert_eq!(args[0], cmd);
+                Ok(data.into())
+            },
+        )
         .unwrap();
         assert_eq!(summary.updated.len(), 1);
         assert!(summary.remaining.is_empty());
@@ -193,34 +319,52 @@ mod tests {
         for (verify, data) in [
             (true, OLD.to_owned()),
             (false, OLD.replace("false", "true")),
-            (false, OLD.replace("\"2\"", "\"latest\"")),
             (false, EMPTY.to_owned()),
         ] {
-            cycle(verify, |args| {
-                assert!(args[0] == "outdated" || (!verify && args[0] == "update"));
-                Ok(data.as_bytes().into())
-            })
+            cycle(
+                Plan {
+                    trigger: if verify {
+                        Trigger::Verify
+                    } else {
+                        Trigger::Scheduled
+                    },
+                    ..scheduled()
+                },
+                || true,
+                |args| {
+                    assert!(args[0] == "outdated" || (!verify && args[0] == "update"));
+                    Ok(data.as_bytes().into())
+                },
+            )
             .unwrap();
         }
     }
 
     #[test]
     fn errors_do_not_mean_up_to_date() {
-        assert!(cycle(false, |_| Ok(b"{}".to_vec())).is_err());
+        assert!(cycle(scheduled(), || true, |_| Ok(b"{}".to_vec())).is_err());
         assert!(
-            cycle(false, |args| {
-                assert_eq!(args[0], "update");
-                Err("offline".into())
-            })
+            cycle(
+                scheduled(),
+                || true,
+                |args| {
+                    assert_eq!(args[0], "update");
+                    Err("offline".into())
+                }
+            )
             .is_err()
         );
-        let summary = cycle(false, |args| {
-            if args[0] == "upgrade" {
-                Err("failed".into())
-            } else {
-                Ok(OLD.into())
-            }
-        })
+        let summary = cycle(
+            scheduled(),
+            || true,
+            |args| {
+                if args[0] == "upgrade" {
+                    Err("failed".into())
+                } else {
+                    Ok(OLD.into())
+                }
+            },
+        )
         .unwrap();
         assert!(summary.failed && summary.remaining.len() == 1 && summary.updated.is_empty());
     }

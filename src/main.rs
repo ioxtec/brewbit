@@ -1,5 +1,6 @@
 mod brew;
 mod menu;
+mod platform;
 mod settings;
 
 fn main() {

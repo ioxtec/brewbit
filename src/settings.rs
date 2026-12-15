@@ -1,49 +1,161 @@
-use objc2::rc::Retained;
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSApplication, NSButton};
-use objc2_foundation::{MainThreadMarker, NSUserDefaults, ns_string};
-use std::process::Command;
+use crate::platform;
+use objc2::{MainThreadOnly, rc::Retained};
+use objc2_app_kit::{
+    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSButton, NSPopUpButton, NSView,
+};
+use objc2_foundation::{
+    MainThreadMarker, NSPoint, NSRect, NSSize, NSString, NSUserDefaults, ns_string,
+};
+use std::{process::Command, time::Duration};
 
-pub fn auto_open() -> bool {
-    NSUserDefaults::standardUserDefaults().boolForKey(ns_string!("OpenTerminalForAdminUpdates"))
+const HOURS: [usize; 5] = [1, 3, 6, 12, 24];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Preferences {
+    pub hours: usize,
+    pub automatic: bool,
+    pub idle_only: bool,
+    pub include_self_updating: bool,
+    pub open_terminal: bool,
 }
 
-fn dialog(mtm: MainThreadMarker) -> (Retained<NSAlert>, Retained<NSButton>) {
-    let alert = NSAlert::new(mtm);
-    alert.setMessageText(ns_string!("Brewbit · Ustawienia"));
-    alert.setInformativeText(ns_string!("Aktualizacje z uprawnieniami administratora\n\nGdy Homebrew wymaga hasła, możesz dokończyć aktualizacje w Terminalu. Hasło wpisujesz tylko na prośbę sudo. Brewbit go nie odczytuje ani nie zapisuje.\n\nJeśli wyłączysz tę opcję, Terminal otworzysz z menu Brewbit."));
-    // SAFETY: The checkbox has no action. Its state is read after the modal closes.
-    let checkbox = unsafe {
-        NSButton::checkboxWithTitle_target_action(
-            ns_string!("Otwieraj Terminal automatycznie"),
-            None,
-            None,
-            mtm,
-        )
-    };
-    checkbox.setState(isize::from(auto_open()));
-    checkbox.sizeToFit();
-    alert.setAccessoryView(Some(&checkbox));
-    alert.addButtonWithTitle(ns_string!("Zapisz"));
-    alert.addButtonWithTitle(ns_string!("Anuluj"));
-    (alert, checkbox)
-}
+impl Preferences {
+    pub fn load() -> Self {
+        let d = NSUserDefaults::standardUserDefaults();
+        let hours = d.integerForKey(ns_string!("IntervalHours")) as usize;
+        Self {
+            hours: if HOURS.contains(&hours) { hours } else { 6 },
+            automatic: !d.boolForKey(ns_string!("CheckOnly")),
+            idle_only: !d.boolForKey(ns_string!("InstallWhileActive")),
+            include_self_updating: !d.boolForKey(ns_string!("SkipSelfUpdating")),
+            open_terminal: d.boolForKey(ns_string!("OpenTerminalForAdminUpdates")),
+        }
+    }
 
-pub fn show(mtm: MainThreadMarker) {
-    let (alert, checkbox) = dialog(mtm);
-    NSApplication::sharedApplication(mtm).activate();
-    if alert.runModal() == NSAlertFirstButtonReturn {
-        NSUserDefaults::standardUserDefaults().setBool_forKey(
-            checkbox.state() == 1,
+    pub fn interval(self) -> Duration {
+        Duration::from_secs(self.hours as u64 * 3600)
+    }
+
+    fn save(self) {
+        let d = NSUserDefaults::standardUserDefaults();
+        d.setInteger_forKey(self.hours as isize, ns_string!("IntervalHours"));
+        d.setBool_forKey(!self.automatic, ns_string!("CheckOnly"));
+        d.setBool_forKey(!self.idle_only, ns_string!("InstallWhileActive"));
+        d.setBool_forKey(!self.include_self_updating, ns_string!("SkipSelfUpdating"));
+        d.setBool_forKey(
+            self.open_terminal,
             ns_string!("OpenTerminalForAdminUpdates"),
         );
     }
 }
 
-pub fn verify_dialog(mtm: MainThreadMarker) {
-    let (_, checkbox) = dialog(mtm);
-    assert_eq!(checkbox.state() == 1, auto_open());
+struct Dialog {
+    alert: Retained<NSAlert>,
+    interval: Retained<NSPopUpButton>,
+    options: Vec<Retained<NSButton>>,
 }
 
+impl Dialog {
+    fn new(mtm: MainThreadMarker) -> Self {
+        let prefs = Preferences::load();
+        let alert = NSAlert::new(mtm);
+        alert.setMessageText(ns_string!("Ustawienia Brewbit"));
+        alert.setInformativeText(ns_string!(
+            "Sprawdzaj aktualizacje przy uruchomieniu, a następnie"
+        ));
+        let rect = |x, y, w, h| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
+        let view = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., 418., 212.));
+        let interval = NSPopUpButton::initWithFrame_pullsDown(
+            NSPopUpButton::alloc(mtm),
+            rect(0., 178., 182., 28.),
+            false,
+        );
+        for (index, hours) in HOURS.iter().enumerate() {
+            interval.addItemWithTitle(&NSString::from_str(&format!("co {hours} godz.")));
+            if prefs.hours == *hours {
+                interval.selectItemAtIndex(index as isize);
+            }
+        }
+        view.addSubview(&interval);
+        let options = [
+            ("Instaluj aktualizacje automatycznie", prefs.automatic),
+            (
+                "Instaluj dopiero po 10 minutach bezczynności",
+                prefs.idle_only,
+            ),
+            (
+                "Uwzględniaj aplikacje z własnymi aktualizacjami",
+                prefs.include_self_updating,
+            ),
+            (
+                "Uruchamiaj Brewbit po zalogowaniu",
+                platform::login_status() == 1,
+            ),
+            (
+                "Otwieraj Terminal, gdy sudo wymaga hasła",
+                prefs.open_terminal,
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, (label, checked))| {
+            // SAFETY: No action or target. Values are read only when saving.
+            let button = unsafe {
+                NSButton::checkboxWithTitle_target_action(
+                    &NSString::from_str(label),
+                    None,
+                    None,
+                    mtm,
+                )
+            };
+            button.setState(isize::from(checked));
+            button.sizeToFit();
+            button.setFrameOrigin(NSPoint::new(1., 145. - index as f64 * 33.));
+            view.addSubview(&button);
+            button
+        })
+        .collect();
+        alert.setAccessoryView(Some(&view));
+        alert.addButtonWithTitle(ns_string!("Zapisz"));
+        alert.addButtonWithTitle(ns_string!("Anuluj"));
+        Self {
+            alert,
+            interval,
+            options,
+        }
+    }
+
+    fn values(&self) -> Preferences {
+        Preferences {
+            hours: HOURS[self.interval.indexOfSelectedItem() as usize],
+            automatic: self.options[0].state() == 1,
+            idle_only: self.options[1].state() == 1,
+            include_self_updating: self.options[2].state() == 1,
+            open_terminal: self.options[4].state() == 1,
+        }
+    }
+}
+
+pub fn show(mtm: MainThreadMarker) -> bool {
+    let dialog = Dialog::new(mtm);
+    NSApplication::sharedApplication(mtm).activate();
+    if dialog.alert.runModal() != NSAlertFirstButtonReturn {
+        return false;
+    }
+    dialog.values().save();
+    let login = dialog.options[3].state() == 1;
+    if !platform::set_login(login) || login != (platform::login_status() == 1) {
+        let alert = NSAlert::new(mtm);
+        alert.setMessageText(ns_string!("Sprawdź ustawienia autostartu"));
+        alert.setInformativeText(ns_string!("Otwórz Ustawienia systemowe → Ogólne → Rzeczy otwierane podczas logowania i rozszerzenia. Pozostałe ustawienia zapisano."));
+        alert.runModal();
+    }
+    true
+}
+
+pub fn verify_dialog(mtm: MainThreadMarker) {
+    assert_eq!(Dialog::new(mtm).values(), Preferences::load());
+}
 pub fn open_terminal(mtm: MainThreadMarker) {
     let launched = std::env::current_exe().and_then(|exe| {
         let script = exe.with_file_name("../Resources/Upgrade.command");
@@ -56,7 +168,7 @@ pub fn open_terminal(mtm: MainThreadMarker) {
         let alert = NSAlert::new(mtm);
         alert.setMessageText(ns_string!("Nie udało się otworzyć Terminala"));
         alert.setInformativeText(ns_string!(
-            "W Terminalu uruchom polecenie brew upgrade --greedy-auto-updates"
+            "W Terminalu uruchom polecenie brew upgrade --greedy"
         ));
         alert.runModal();
     }
