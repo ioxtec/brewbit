@@ -1,4 +1,6 @@
+use crate::managed;
 use crate::{platform, settings::Preferences};
+use brewbit_installer::{Product, product};
 use serde::Deserialize;
 use std::{
     env,
@@ -21,11 +23,46 @@ pub struct Package {
     current_version: String,
     #[serde(default)]
     pinned: bool,
+    #[serde(skip)]
+    cask: bool,
 }
 
 impl Package {
     fn eligible(&self) -> bool {
         !self.pinned
+    }
+
+    fn managed_product(&self) -> Option<&'static Product> {
+        if self.cask { product(&self.name) } else { None }
+    }
+
+    fn satisfied(&self) -> bool {
+        if self.cask && self.name == "synology-drive" {
+            // Different builds sometimes share the same package receipt version.
+            let Some((_, build)) = self.current_version.split_once(',') else {
+                return false;
+            };
+            let Ok(out) = Command::new("/usr/bin/plutil")
+                .args([
+                    "-extract",
+                    "CFBundleVersion",
+                    "raw",
+                    "/Applications/Synology Drive Client.app/Contents/Info.plist",
+                ])
+                .output()
+            else {
+                return false;
+            };
+            if !out.status.success()
+                || !matches!((String::from_utf8_lossy(&out.stdout).trim().parse::<u64>(),build.parse::<u64>()),(Ok(current),Ok(target)) if current>=target)
+            {
+                return false;
+            }
+        }
+        // Vendor installers update macOS receipts, not Homebrew's Caskroom metadata.
+        self.managed_product().is_some_and(|p| {
+            matches!((p.installed(), p.target(&self.current_version)), (Ok(current),Ok(target)) if current >= target)
+        })
     }
 
     pub fn description(&self) -> String {
@@ -94,8 +131,49 @@ fn scan(plan: Plan, run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>) -> Result<
     let json = run(&["outdated", "--json", plan.flag()])?;
     let mut report: Report = serde_json::from_slice(&json)
         .map_err(|e| format!("Nieprawidłowy raport Homebrew ({e})"))?;
+    for item in &mut report.casks {
+        item.cask = true;
+    }
+    report.casks.retain(|p| !p.satisfied());
     report.formulae.append(&mut report.casks);
     Ok(report.formulae)
+}
+
+fn upgrade(
+    plan: Plan,
+    before: &[Package],
+    run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>,
+) -> bool {
+    let mut failed = false;
+    let mut casks = vec!["upgrade", "--cask", plan.flag()];
+    if before.iter().any(|p| !p.cask && p.eligible()) {
+        failed |= run(&["upgrade", "--formula"]).is_err();
+    }
+    for p in before.iter().filter(|p| p.cask && p.eligible()) {
+        if let Some(item) = p.managed_product().filter(|_| managed::active()) {
+            let result = (|| {
+                let target = item.target(&p.current_version).map_err(|e| e.to_string())?;
+                if item.installed().map_err(|e| e.to_string())? >= target {
+                    return Err(String::from("Ambiguous installer version"));
+                }
+                run(&["fetch", "--cask", item.name])?;
+                let path = run(&["--cache", "--cask", item.name])?;
+                let path = std::str::from_utf8(&path)
+                    .map_err(|e| e.to_string())?
+                    .trim();
+                managed::install(item, Path::new(path)).map_err(|e| e.to_string())
+            })();
+            failed |= result.is_err();
+        } else if p.name.starts_with('-') || p.name.is_empty() {
+            failed = true;
+        } else {
+            casks.push(&p.name);
+        }
+    }
+    if casks.len() > 3 {
+        failed |= run(&casks).is_err();
+    }
+    failed
 }
 
 fn cycle(
@@ -119,7 +197,7 @@ fn cycle(
         });
     }
     // A partial upgrade can succeed for some packages. Always check the result again.
-    let failed = run(&["upgrade", plan.flag()]).is_err();
+    let failed = upgrade(plan, &before, &mut run);
     let remaining = scan(plan, &mut run)?;
     let updated = before
         .into_iter()
@@ -179,7 +257,7 @@ pub fn check(trigger: Trigger, prefs: Preferences) -> Result<Summary> {
             .map_err(io_error)?;
         log.write_all(&output.stderr).map_err(io_error)?;
         if args[0] == "upgrade" && !output.status.success() {
-            needs_admin = requires_admin(&output.stderr);
+            needs_admin |= requires_admin(&output.stderr);
         }
         writeln!(
             log,
@@ -263,14 +341,9 @@ mod tests {
             scheduled(),
             || true,
             |args| {
-                assert_eq!(
-                    args.last(),
-                    Some(&if args[0] == "update" {
-                        "update"
-                    } else {
-                        "--greedy"
-                    })
-                );
+                if args[0] != "update" {
+                    assert!(args.contains(&"--greedy"));
+                }
                 if args[0] == "upgrade" {
                     upgraded = true;
                 }
@@ -282,6 +355,24 @@ mod tests {
     }
     const EMPTY: &str = r#"{"formulae":[],"casks":[]}"#;
     const OLD: &str = r#"{"formulae":[],"casks":[{"name":"demo","installed_versions":["1"],"current_version":"2","pinned":false}]}"#;
+
+    #[test]
+    fn groups_formulae_and_targets_only_selected_casks() {
+        let mut calls = vec![];
+        let mixed = r#"{"formulae":[{"name":"foo","installed_versions":["1"],"current_version":"2"}],"casks":[{"name":"demo","installed_versions":["1"],"current_version":"2"},{"name":"skip","installed_versions":["1"],"current_version":"2","pinned":true}]}"#;
+        cycle(
+            scheduled(),
+            || true,
+            |args| {
+                if args[0] == "upgrade" {
+                    calls.push(args.join(" "));
+                }
+                Ok(mixed.into())
+            },
+        )
+        .unwrap();
+        assert_eq!(calls, ["upgrade --formula", "upgrade --cask --greedy demo"]);
+    }
 
     #[test]
     fn recognizes_noninteractive_sudo_errors() {

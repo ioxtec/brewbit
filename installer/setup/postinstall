@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+[ "$3" = / ] || exit 1
+label=local.hoxim.brewbit.installer
+if /bin/launchctl print "system/$label" >/dev/null 2>&1; then
+    /bin/launchctl bootout "system/$label"
+fi
+/bin/launchctl bootstrap system "/Library/LaunchDaemons/$label.plist"

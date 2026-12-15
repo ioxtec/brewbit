@@ -47,6 +47,11 @@ define_class!(
             if settings::show(self.mtm()) { self.start(Trigger::Scheduled); }
         }
 
+        #[unsafe(method(manageInstaller:))]
+        fn manage_installer(&self, _sender: &AnyObject) {
+            settings::manage_installer(self.mtm());
+        }
+
         #[unsafe(method(openTerminal:))]
         fn open_terminal(&self, _sender: &AnyObject) {
             settings::open_terminal(self.mtm());
@@ -226,6 +231,11 @@ impl Controller {
                 true,
             );
         }
+        add(
+            "Pomocnik administratora…",
+            Some(sel!(manageInstaller:)),
+            !busy,
+        );
         add("Ustawienia…", Some(sel!(openSettings:)), !busy);
         add("Sprawdź i uaktualnij", Some(sel!(checkNow:)), !busy);
         add(

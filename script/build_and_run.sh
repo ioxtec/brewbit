@@ -12,6 +12,7 @@ cp target/release/brewbit "$app/Contents/MacOS/"
 cp script/Info.plist "$app/Contents/"
 mkdir -p "$app/Contents/Resources"
 cp script/Upgrade.command "$app/Contents/Resources/"
+./script/package_helper.sh
 codesign --force --sign - "$app"
 case "${1:-run}" in
     --build) ;;

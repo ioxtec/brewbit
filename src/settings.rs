@@ -173,3 +173,34 @@ pub fn open_terminal(mtm: MainThreadMarker) {
         alert.runModal();
     }
 }
+
+pub fn manage_installer(mtm: MainThreadMarker) {
+    let installed = crate::managed::installed();
+    let alert = NSAlert::new(mtm);
+    alert.setMessageText(ns_string!("Aktualizacje z uprawnieniami administratora"));
+    let file = if installed {
+        alert.setInformativeText(ns_string!("Usunięcie pomocnika przywróci obsługę aktualizacji przez Homebrew i Terminal. Zainstalowane aplikacje pozostaną na Macu."));
+        "Brewbit-Remove.pkg"
+    } else {
+        alert.setInformativeText(ns_string!("Instalator macOS poprosi o jednorazową zgodę. Usługa systemowa będzie mogła instalować nowsze, podpisane i notaryzowane pakiety Tailscale, NordVPN, AdGuard, Synology Drive i Temurin 27 na żądanie z tego konta.\n\nBrewbit nie zapisuje hasła. Usługę usuniesz z tego samego menu."));
+        "Brewbit-Install.pkg"
+    };
+    alert.addButtonWithTitle(ns_string!("Otwórz Instalator"));
+    alert.addButtonWithTitle(ns_string!("Anuluj"));
+    NSApplication::sharedApplication(mtm).activate();
+    if alert.runModal() != NSAlertFirstButtonReturn {
+        return;
+    }
+    let launched = std::env::current_exe().and_then(|exe| {
+        let path = exe.with_file_name("../Resources").join(file);
+        Command::new("/usr/bin/open")
+            .args(["-b", "com.apple.installer"])
+            .arg(path)
+            .status()
+    });
+    if !launched.is_ok_and(|s| s.success()) {
+        let error = NSAlert::new(mtm);
+        error.setMessageText(ns_string!("Nie udało się otworzyć Instalatora macOS"));
+        error.runModal();
+    }
+}
