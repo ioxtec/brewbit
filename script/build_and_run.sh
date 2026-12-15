@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app="$PWD/dist/Brewbit.app"
+if pgrep -x brewbit >/dev/null; then
+    echo "Quit Brewbit from its menu before rebuilding to avoid interrupting an upgrade." >&2
+    exit 1
+fi
+cargo build --release --locked
+mkdir -p "$app/Contents/MacOS"
+cp target/release/brewbit "$app/Contents/MacOS/"
+cp script/Info.plist "$app/Contents/"
+codesign --force --sign - "$app"
+case "${1:-run}" in
+    --build) ;;
+    --verify)
+        started=$(date +%s)
+        open -n -W "$app" --args --verify
+        [[ $(stat -f %m "$HOME/Library/Logs/Brewbit.log") -ge $started ]]
+        tail -n 1 "$HOME/Library/Logs/Brewbit.log" | grep -Fx 'Scan complete'
+        ;;
+    run) open "$app" ;;
+    *) exit 2 ;;
+esac
