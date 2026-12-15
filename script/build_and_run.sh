@@ -10,14 +10,16 @@ cargo build --release --locked
 mkdir -p "$app/Contents/MacOS"
 cp target/release/brewbit "$app/Contents/MacOS/"
 cp script/Info.plist "$app/Contents/"
+mkdir -p "$app/Contents/Resources"
+cp script/Upgrade.command "$app/Contents/Resources/"
 codesign --force --sign - "$app"
 case "${1:-run}" in
     --build) ;;
     --verify)
         started=$(date +%s)
         open -n -W "$app" --args --verify
-        [[ $(stat -f %m "$HOME/Library/Logs/Brewbit.log") -ge $started ]]
-        tail -n 1 "$HOME/Library/Logs/Brewbit.log" | grep -Fx 'Scan complete'
+        [[ $(stat -f %m "$HOME/Library/Logs/Brewbit-verify.log") -ge $started ]]
+        tail -n 1 "$HOME/Library/Logs/Brewbit-verify.log" | grep -Fx 'Scan complete'
         ;;
     run) open "$app" ;;
     *) exit 2 ;;

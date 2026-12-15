@@ -18,3 +18,15 @@ require manual intervention. The last run is recorded in ~/Library/Logs/Brewbit.
 The next cycle starts six hours after completion while the app remains open.
 Use the menu to run a cycle early. Quit before rebuilding. To start at sign-in,
 add the built app to Login Items in macOS System Settings.
+
+## Administrator approval
+
+If an upgrade fails because sudo needs an interactive terminal, use
+“Dokończ aktualizacje w Terminalu…” in the status menu. The bundled
+Upgrade.command retries the Homebrew upgrade as the current user. Only sudo
+prompts for authentication. Brewbit never reads or stores passwords.
+“Ustawienia…” lets you opt into opening Terminal automatically on future
+authentication failures. After the command finishes, choose “Sprawdź i uaktualnij”
+to refresh immediately or wait for the next scheduled cycle.
+
+Verification writes to ~/Library/Logs/Brewbit-verify.log separately.

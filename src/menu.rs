@@ -1,4 +1,5 @@
 use crate::brew::{self, Summary};
+use crate::settings;
 use objc2::{
     DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -40,6 +41,16 @@ define_class!(
             self.start();
         }
 
+        #[unsafe(method(openSettings:))]
+        fn open_settings(&self, _sender: &AnyObject) {
+            settings::show(self.mtm());
+        }
+
+        #[unsafe(method(openTerminal:))]
+        fn open_terminal(&self, _sender: &AnyObject) {
+            settings::open_terminal(self.mtm());
+        }
+
         #[unsafe(method(openLog:))]
         fn open_log(&self, _sender: &AnyObject) {
             let _ = Command::new("/usr/bin/open").arg(brew::log_path()).status();
@@ -64,6 +75,7 @@ impl Controller {
             "Sprawdzam Homebrew…",
             &[],
             true,
+            false,
         );
         state
             .worker
@@ -103,7 +115,7 @@ impl Controller {
             .unwrap_or_else(|_| Err("Błąd wątku Homebrew".into()));
         self.schedule(INTERVAL);
         match result {
-            Err(e) => self.render("exclamationmark.triangle", &e, &[], false),
+            Err(e) => self.render("exclamationmark.triangle", &e, &[], false, false),
             Ok(summary) => self.show_summary(summary),
         }
         if state.verify {
@@ -111,7 +123,9 @@ impl Controller {
         }
     }
     fn show_summary(&self, summary: Summary) {
-        let (icon, title) = if summary.failed {
+        let (icon, title) = if summary.needs_admin {
+            ("lock.circle", "Wymagana zgoda administratora".to_owned())
+        } else if summary.failed {
             ("exclamationmark.triangle", "Błąd aktualizacji".to_owned())
         } else if !summary.remaining.is_empty() {
             (
@@ -129,10 +143,13 @@ impl Controller {
             lines.push(format!("Zaktualizowano: {}", summary.updated.len()));
             lines.extend(summary.updated.iter().map(|p| p.description()));
         }
-        self.render(icon, &title, &lines, false);
+        self.render(icon, &title, &lines, false, summary.needs_admin);
+        if summary.needs_admin && settings::auto_open() {
+            settings::open_terminal(self.mtm());
+        }
     }
 
-    fn render(&self, icon: &str, title: &str, details: &[String], busy: bool) {
+    fn render(&self, icon: &str, title: &str, details: &[String], busy: bool, needs_admin: bool) {
         let mtm = self.mtm();
         let status = &self.ivars().status;
         if let Some(button) = status.button(mtm) {
@@ -182,6 +199,14 @@ impl Controller {
             );
         }
         menu.addItem(&NSMenuItem::separatorItem(mtm));
+        if needs_admin {
+            add(
+                "Dokończ aktualizacje w Terminalu…",
+                Some(sel!(openTerminal:)),
+                true,
+            );
+        }
+        add("Ustawienia…", Some(sel!(openSettings:)), true);
         add("Sprawdź i uaktualnij", Some(sel!(checkNow:)), !busy);
         add(
             "Otwórz dziennik",
@@ -206,6 +231,9 @@ pub fn run(verify: bool) {
     });
     // SAFETY: Initialize NSObject exactly once and use a matching NSTimer selector.
     let controller: Retained<Controller> = unsafe { msg_send![super(obj), init] };
+    if verify {
+        settings::verify_dialog(mtm);
+    }
     controller.start();
     app.run();
 }
