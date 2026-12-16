@@ -1,0 +1,346 @@
+use crate::brew;
+use brewbit_installer::catalog::{self, Index, token_ok};
+use std::{
+    collections::{HashMap, HashSet},
+    env, fs,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
+
+pub struct SignedIndex {
+    pub bytes: Vec<u8>,
+    pub index: Index,
+}
+
+impl SignedIndex {
+    pub fn load() -> Result<Self, String> {
+        let dir = env::var_os("HOMEBREW_CACHE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(env::var_os("HOME").unwrap_or_default())
+                    .join("Library/Caches/Homebrew")
+            })
+            .join("api/internal");
+        let mut files = fs::read_dir(dir)
+            .map_err(|_| "Brak katalogu Homebrew. Uruchom sprawdzanie aktualizacji.")?
+            .flatten()
+            .filter(|f| {
+                f.file_name()
+                    .to_string_lossy()
+                    .ends_with(".jws.json.payload")
+                    && f.metadata().is_ok_and(|m| m.len() <= catalog::LIMIT as u64)
+            })
+            .collect::<Vec<_>>();
+        files.sort_by_key(|f| std::cmp::Reverse(f.metadata().ok().and_then(|m| m.modified().ok())));
+        for file in files {
+            if let Ok(bytes) = fs::read(file.path())
+                && let Ok(index) = catalog::verify(&bytes)
+            {
+                return Ok(Self { bytes, index });
+            }
+        }
+        Err("Nie można zweryfikować podpisu katalogu Homebrew.".into())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Status {
+    Available,
+    Installed,
+    Adopt,
+    Local,
+}
+
+#[derive(Clone)]
+pub struct App {
+    pub token: String,
+    pub name: String,
+    pub version: String,
+    pub desc: String,
+    pub homepage: String,
+    pub status: Status,
+    pub local_path: Option<PathBuf>,
+    search: String,
+}
+
+#[derive(Default)]
+pub struct Library {
+    pub apps: Vec<App>,
+    pub suggestions: usize,
+    pub installed: usize,
+}
+
+fn local_apps(roots: &[PathBuf]) -> HashMap<String, Vec<PathBuf>> {
+    let mut found: HashMap<String, Vec<PathBuf>> = HashMap::new();
+    for dir in roots {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            if entry.path().extension().is_some_and(|s| s == "app") && entry.path().is_dir() {
+                found
+                    .entry(entry.file_name().to_string_lossy().to_lowercase())
+                    .or_default()
+                    .push(entry.path());
+            }
+        }
+    }
+    found
+}
+
+fn adoptable(path: &Path) -> bool {
+    !path.is_symlink()
+        && path.join("Contents/Info.plist").is_file()
+        && !path.join("Contents/_MASReceipt/receipt").exists()
+}
+
+pub fn load() -> Result<Library, String> {
+    let signed = SignedIndex::load()?;
+    let list = brew::command()?
+        .args(["list", "--cask", "-1"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !list.status.success() {
+        return Err("Nie udało się odczytać zainstalowanych aplikacji.".into());
+    }
+    let installed = String::from_utf8_lossy(&list.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let roots = [
+        PathBuf::from("/Applications"),
+        PathBuf::from(env::var_os("HOME").unwrap_or_default()).join("Applications"),
+    ];
+    Ok(build(signed.index, installed, &roots))
+}
+
+fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Library {
+    let local = local_apps(roots);
+    let managed_names: HashSet<_> = installed
+        .iter()
+        .filter_map(|t| index.casks.get(t)?.app().map(str::to_lowercase))
+        .collect();
+    let mut choices = HashMap::new();
+    for (token, c) in &index.casks {
+        if c.available()
+            && !token.contains('@')
+            && let Some(file) = c.app()
+        {
+            *choices.entry(file.to_lowercase()).or_insert(0usize) += 1;
+        }
+    }
+    let mut lib = Library {
+        installed: installed.len(),
+        ..Default::default()
+    };
+    for (token, c) in index.casks {
+        let known = installed.remove(&token);
+        if !token_ok(&token) || (!known && !c.available()) {
+            continue;
+        }
+        let name = c.names.first().cloned().unwrap_or_else(|| token.clone());
+        let file = c.app().unwrap_or_default().to_lowercase();
+        let mut directory = None;
+        let status = if known {
+            Status::Installed
+        } else if let Some(paths) = local.get(&file) {
+            let path = &paths[0];
+            if paths.len() == 1
+                && !managed_names.contains(&file)
+                && choices.get(&file) == Some(&1)
+                && !token.contains('@')
+                && c.raw_artifacts.iter().filter(|a| a[0] == ":app").count() == 1
+                && c.artifact(":pkg").is_none()
+                && c.artifact(":installer").is_none()
+                && adoptable(path)
+            {
+                directory = Some(path.clone());
+                lib.suggestions += 1;
+                Status::Adopt
+            } else {
+                Status::Local
+            }
+        } else {
+            Status::Available
+        };
+        let search = format!("{} {}", token, c.names.join(" ")).to_lowercase();
+        lib.apps.push(App {
+            token,
+            name,
+            version: c.version,
+            desc: c.desc.unwrap_or_default(),
+            homepage: c.homepage.unwrap_or_default(),
+            status,
+            local_path: directory,
+            search,
+        });
+    }
+    for token in installed {
+        lib.apps.push(App {
+            search: token.to_lowercase(),
+            name: token.clone(),
+            token,
+            version: String::new(),
+            desc: "Spoza głównego katalogu Homebrew".into(),
+            homepage: String::new(),
+            status: Status::Installed,
+            local_path: None,
+        });
+    }
+    lib
+}
+
+impl Library {
+    pub fn results(&self, query: &str, status: Option<Status>) -> Vec<usize> {
+        let q = query.trim().to_lowercase();
+        let mut ids = self
+            .apps
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| status.is_none_or(|s| a.status == s) && a.search.contains(&q))
+            .map(|(i, _)| i)
+            .collect::<Vec<_>>();
+        if !q.is_empty() {
+            ids.sort_by_key(|&i| {
+                let a = &self.apps[i];
+                if a.token == q || a.name.to_lowercase() == q {
+                    0
+                } else if a.search.starts_with(&q) {
+                    1
+                } else {
+                    2
+                }
+            });
+        }
+        ids
+    }
+}
+
+pub fn install(app: &App) -> Result<String, String> {
+    if !token_ok(&app.token) || !matches!(app.status, Status::Available | Status::Adopt) {
+        return Err("Niedostępna operacja".into());
+    }
+    let mut cmd = brew::command()?;
+    cmd.args(["install", "--cask"]);
+    if app.status == Status::Adopt {
+        let path = app
+            .local_path
+            .as_ref()
+            .filter(|p| adoptable(p))
+            .ok_or("Aplikacja zmieniła się. Odśwież katalog.")?;
+        let dir = path.parent().ok_or("Brak folderu aplikacji")?;
+        cmd.arg("--adopt")
+            .arg(format!("--appdir={}", dir.display()));
+    }
+    let output = cmd
+        .arg(format!("homebrew/cask/{}", app.token))
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    let authorization = app.status == Status::Available && brew::requires_admin(&output.stderr);
+    let path = brew::log_path().with_file_name("Brewbit-install.log");
+    let _ = fs::write(&path, [output.stdout, output.stderr].concat());
+    if authorization && !output.status.success() {
+        return interactive_install(&app.token).map_err(|e| e.to_string());
+    }
+    if !output.status.success() {
+        return Err(if app.status == Status::Adopt {
+            "Nie udało się przejąć aplikacji. Homebrew wymaga zgodnej kopii."
+        } else {
+            "Instalacja nie powiodła się. Sprawdź dziennik instalacji."
+        }
+        .into());
+    }
+    Ok(format!("Homebrew zarządza teraz aplikacją {}.", app.name))
+}
+
+// Only a user-confirmed first installation can enter this path. The privileged
+// update service deliberately refuses to install a new product.
+fn interactive_install(token: &str) -> std::io::Result<String> {
+    use std::{io::Write, os::unix::fs::PermissionsExt, process::Command};
+    if !token_ok(token) {
+        return Err(std::io::Error::other("Nieprawidłowa nazwa pakietu"));
+    }
+    let mut job = tempfile::Builder::new()
+        .prefix("Brewbit-")
+        .suffix(".command")
+        .tempfile()?;
+    writeln!(job, "#!/bin/bash")?;
+    writeln!(job, r#"/bin/rm -f -- "$0""#)?;
+    writeln!(
+        job,
+        "export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    )?;
+    writeln!(job, "exec brew install --cask 'homebrew/cask/{token}'")?;
+    job.as_file()
+        .set_permissions(fs::Permissions::from_mode(0o700))?;
+    let path = job.into_temp_path();
+    if !Command::new("/usr/bin/open")
+        .args(["-b", "com.apple.Terminal"])
+        .arg(&path)
+        .status()?
+        .success()
+    {
+        return Err(std::io::Error::other("Nie można otworzyć Terminala."));
+    }
+    path.keep().map_err(|e| e.error)?;
+    Ok("Dokończ pierwszą instalację w Terminalu i wybierz Odśwież.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use tempfile::TempDir;
+
+    fn fixture() -> (TempDir, Index) {
+        let dir = tempfile::tempdir().unwrap();
+        let contents = dir.path().join("Sample.app/Contents");
+        fs::create_dir_all(&contents).unwrap();
+        fs::write(contents.join("Info.plist"), "sample").unwrap();
+        let index=serde_json::from_value(json!({"metadata":{"generated_at":1},"casks":{
+            "sample":{"names":["Sample Player"],"version":"1.0","tap_string":"homebrew/cask","raw_artifacts":[[":app",["Sample.app"]]]},
+            "sample@beta":{"names":["Sample Beta"],"version":"2.0","tap_string":"homebrew/cask","raw_artifacts":[[":app",["Sample.app"]]]}
+        }})).unwrap();
+        (dir, index)
+    }
+
+    #[test]
+    fn suggests_only_stable_unmanaged_copy() {
+        let (dir, index) = fixture();
+        let lib = build(index, HashSet::new(), &[dir.path().into()]);
+        let ids = lib.results("PLAYER", Some(Status::Adopt));
+        assert_eq!(ids.len(), 1);
+        assert_eq!(lib.apps[ids[0]].token, "sample");
+        assert_eq!(lib.results("sample", None).len(), 2);
+    }
+    #[test]
+    fn recognizes_new_installations_and_blocks_conflicting_editions() {
+        let (dir, index) = fixture();
+        let lib = build(
+            index,
+            HashSet::from(["sample@beta".into()]),
+            &[dir.path().into()],
+        );
+        assert_eq!(lib.suggestions, 0);
+        assert_eq!(lib.results("beta", Some(Status::Installed)).len(), 1);
+    }
+    #[test]
+    fn excludes_store_apps_and_duplicates() {
+        let (dir, index) = fixture();
+        let receipt = dir.path().join("Sample.app/Contents/_MASReceipt");
+        fs::create_dir(&receipt).unwrap();
+        fs::write(receipt.join("receipt"), "").unwrap();
+        assert_eq!(
+            build(index, HashSet::new(), &[dir.path().into()]).suggestions,
+            0
+        );
+        let (dir, index) = fixture();
+        assert_eq!(
+            build(
+                index,
+                HashSet::new(),
+                &[dir.path().into(), dir.path().into()]
+            )
+            .suggestions,
+            0
+        );
+    }
+}

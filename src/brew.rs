@@ -1,4 +1,4 @@
-use crate::managed;
+use crate::{catalog::SignedIndex, managed};
 use crate::{platform, settings::Preferences};
 use brewbit_installer::{Product, product};
 use serde::Deserialize;
@@ -34,6 +34,21 @@ impl Package {
 
     fn managed_product(&self) -> Option<&'static Product> {
         if self.cask { product(&self.name) } else { None }
+    }
+
+    fn detected(&self, index: &SignedIndex) -> Option<(Vec<u32>, Vec<u32>)> {
+        if self.managed_product().is_some() || !self.cask {
+            return None;
+        }
+        let entry = index.index.casks.get(&self.name)?;
+        if entry.version != self.current_version {
+            return None;
+        }
+        let receipt = entry.direct_pkg()?;
+        Some((
+            brewbit_installer::receipt_version(receipt).ok()?,
+            brewbit_installer::version(&entry.version).ok()?,
+        ))
     }
 
     fn satisfied(&self) -> bool {
@@ -83,6 +98,7 @@ pub struct Summary {
     pub failed: bool,
     pub needs_admin: bool,
     pub deferred: bool,
+    pub installer_errors: Vec<String>,
 }
 
 type Result<T> = std::result::Result<T, String>;
@@ -127,14 +143,23 @@ impl Plan {
     }
 }
 
-fn scan(plan: Plan, run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>) -> Result<Vec<Package>> {
+fn scan(
+    plan: Plan,
+    index: Option<&SignedIndex>,
+    run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>,
+) -> Result<Vec<Package>> {
     let json = run(&["outdated", "--json", plan.flag()])?;
     let mut report: Report = serde_json::from_slice(&json)
         .map_err(|e| format!("Nieprawidłowy raport Homebrew ({e})"))?;
     for item in &mut report.casks {
         item.cask = true;
     }
-    report.casks.retain(|p| !p.satisfied());
+    report.casks.retain(|p| {
+        !(p.satisfied()
+            || index
+                .and_then(|i| p.detected(i))
+                .is_some_and(|(v, t)| v >= t))
+    });
     report.formulae.append(&mut report.casks);
     Ok(report.formulae)
 }
@@ -142,9 +167,12 @@ fn scan(plan: Plan, run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>) -> Result<
 fn upgrade(
     plan: Plan,
     before: &[Package],
+    index: Option<&SignedIndex>,
+    errors: &mut Vec<String>,
     run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>,
 ) -> bool {
     let mut failed = false;
+    let dynamic = index.filter(|_| managed::active() && managed::supports_catalog());
     let mut casks = vec!["upgrade", "--cask", plan.flag()];
     if before.iter().any(|p| !p.cask && p.eligible()) {
         failed |= run(&["upgrade", "--formula"]).is_err();
@@ -163,7 +191,25 @@ fn upgrade(
                     .trim();
                 managed::install(item, Path::new(path)).map_err(|e| e.to_string())
             })();
-            failed |= result.is_err();
+            if let Err(e) = result {
+                errors.push(format!("{} — {}", p.name, e));
+                failed = true;
+            }
+        } else if let Some(data) = dynamic.filter(|i| p.detected(i).is_some()) {
+            let result = (|| {
+                let name = format!("homebrew/cask/{}", p.name);
+                run(&["fetch", "--cask", &name])?;
+                let path = run(&["--cache", "--cask", &name])?;
+                let path = std::str::from_utf8(&path)
+                    .map_err(|e| e.to_string())?
+                    .trim();
+                managed::discovered(&p.name, Path::new(path), &data.bytes)
+                    .map_err(|e| e.to_string())
+            })();
+            if let Err(e) = result {
+                errors.push(format!("{} — {}", p.name, e));
+                failed = true;
+            }
         } else if p.name.starts_with('-') || p.name.is_empty() {
             failed = true;
         } else {
@@ -176,7 +222,8 @@ fn upgrade(
     failed
 }
 
-fn cycle(
+fn cycle_with_index(
+    load_index: impl FnOnce() -> Option<SignedIndex>,
     plan: Plan,
     idle: impl FnOnce() -> bool,
     mut run: impl FnMut(&[&str]) -> Result<Vec<u8>>,
@@ -184,7 +231,8 @@ fn cycle(
     if plan.trigger != Trigger::Verify {
         run(&["update"])?;
     }
-    let before = scan(plan, &mut run)?;
+    let data = load_index();
+    let before = scan(plan, data.as_ref(), &mut run)?;
     let available = before.iter().any(Package::eligible);
     let action = plan.action(idle);
     if action != Action::Install || !available {
@@ -194,11 +242,19 @@ fn cycle(
             failed: false,
             needs_admin: false,
             deferred: available && action == Action::WaitForIdle,
+            installer_errors: Vec::new(),
         });
     }
     // A partial upgrade can succeed for some packages. Always check the result again.
-    let failed = upgrade(plan, &before, &mut run);
-    let remaining = scan(plan, &mut run)?;
+    let mut installer_errors = Vec::new();
+    let failed = upgrade(
+        plan,
+        &before,
+        data.as_ref(),
+        &mut installer_errors,
+        &mut run,
+    );
+    let remaining = scan(plan, data.as_ref(), &mut run)?;
     let updated = before
         .into_iter()
         .filter(|p| p.eligible() && !remaining.iter().any(|r| r.name == p.name))
@@ -209,6 +265,7 @@ fn cycle(
         failed,
         needs_admin: false,
         deferred: false,
+        installer_errors,
     })
 }
 
@@ -217,7 +274,7 @@ pub fn log_path() -> PathBuf {
         .join("Library/Logs/Brewbit.log")
 }
 
-fn requires_admin(stderr: &[u8]) -> bool {
+pub fn requires_admin(stderr: &[u8]) -> bool {
     String::from_utf8_lossy(stderr).lines().any(|line| {
         line.starts_with("sudo: a terminal is required")
             || line.starts_with("sudo: a password is required")
@@ -225,11 +282,26 @@ fn requires_admin(stderr: &[u8]) -> bool {
     })
 }
 
-pub fn check(trigger: Trigger, prefs: Preferences) -> Result<Summary> {
+pub fn command() -> Result<Command> {
     let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
         .into_iter()
         .find(|p| Path::new(p).is_file())
         .ok_or("Nie znaleziono Homebrew")?;
+    let mut cmd = Command::new(brew);
+    cmd.env(
+        "PATH",
+        "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    )
+    .env("HOMEBREW_NO_AUTO_UPDATE", "1")
+    .env("GIT_TERMINAL_PROMPT", "0")
+    .env_remove("HOMEBREW_UPGRADE_GREEDY")
+    .env_remove("HOMEBREW_UPGRADE_AUTO_UPDATES_CASKS")
+    .stdin(Stdio::null())
+    .env("LC_MESSAGES", "C");
+    Ok(cmd)
+}
+
+pub fn check(trigger: Trigger, prefs: Preferences) -> Result<Summary> {
     let path = if trigger == Trigger::Verify {
         log_path().with_file_name("Brewbit-verify.log")
     } else {
@@ -239,38 +311,35 @@ pub fn check(trigger: Trigger, prefs: Preferences) -> Result<Summary> {
     fs::create_dir_all(path.parent().unwrap()).map_err(io_error)?;
     let mut log = File::create(path).map_err(io_error)?;
     let mut needs_admin = false;
-    let mut result = cycle(Plan { trigger, prefs }, platform::idle, |args| {
-        writeln!(log, "$ brew {}", args.join(" ")).map_err(io_error)?;
-        let output = Command::new(brew)
-            .args(args)
-            .env(
-                "PATH",
-                "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    let mut result = cycle_with_index(
+        || SignedIndex::load().ok(),
+        Plan { trigger, prefs },
+        platform::idle,
+        |args| {
+            writeln!(log, "$ brew {}", args.join(" ")).map_err(io_error)?;
+            let output = command()?.args(args).output().map_err(io_error)?;
+            log.write_all(&output.stderr).map_err(io_error)?;
+            if args[0] == "upgrade" && !output.status.success() {
+                needs_admin |= requires_admin(&output.stderr);
+            }
+            writeln!(
+                log,
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                output.status
             )
-            .env("HOMEBREW_NO_AUTO_UPDATE", "1")
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env_remove("HOMEBREW_UPGRADE_GREEDY")
-            .env_remove("HOMEBREW_UPGRADE_AUTO_UPDATES_CASKS")
-            .stdin(Stdio::null())
-            .env("LC_MESSAGES", "C")
-            .output()
             .map_err(io_error)?;
-        log.write_all(&output.stderr).map_err(io_error)?;
-        if args[0] == "upgrade" && !output.status.success() {
-            needs_admin |= requires_admin(&output.stderr);
+            if !output.status.success() {
+                return Err(format!("Błąd polecenia brew {}", args[0]));
+            }
+            Ok(output.stdout)
+        },
+    );
+    if let Ok(summary) = &result {
+        for error in &summary.installer_errors {
+            writeln!(log, "Installer: {error}").map_err(io_error)?;
         }
-        writeln!(
-            log,
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            output.status
-        )
-        .map_err(io_error)?;
-        if !output.status.success() {
-            return Err(format!("Błąd polecenia brew {}", args[0]));
-        }
-        Ok(output.stdout)
-    });
+    }
     let status = match &mut result {
         Ok(summary) if needs_admin && summary.remaining.iter().any(Package::eligible) => {
             summary.needs_admin = true;
@@ -288,6 +357,13 @@ pub fn check(trigger: Trigger, prefs: Preferences) -> Result<Summary> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn cycle(
+        plan: Plan,
+        idle: impl FnOnce() -> bool,
+        run: impl FnMut(&[&str]) -> Result<Vec<u8>>,
+    ) -> Result<Summary> {
+        cycle_with_index(|| None, plan, idle, run)
+    }
     fn scheduled() -> Plan {
         Plan {
             trigger: Trigger::Scheduled,

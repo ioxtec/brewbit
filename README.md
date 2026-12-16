@@ -15,6 +15,24 @@ casks, login at startup or interactive authorization. Login at startup is opt-in
 via SMAppService. Keep the bundle at a stable path and check Login Items in
 System Settings after moving or rebuilding a locally signed copy.
 
+## Catalog and migration
+
+“Szukaj aplikacji…” searches Homebrew casks locally by token and display name.
+“Zainstalowane” is refreshed from `brew list --cask` after a check, on opening the
+browser, after installing, or on demand. New casks enter the update cycle without a
+separate registration step. The browser reads the Homebrew 7 signed packages cache
+in the default Homebrew cache or HOMEBREW_CACHE. If Homebrew changes the cache
+format or signing key the browser fails closed. Use `brewbit --check-catalog` to
+diagnose the index and see migration candidates.
+
+“Do przejęcia” matches top-level bundles in /Applications and ~/Applications by
+artifact name. It excludes duplicate, symlinked, store-receipted and already managed
+applications. A suggestion does not establish where the app was downloaded.
+Only after confirmation does Brewbit request `brew install --cask --adopt` with
+the original directory. Homebrew checks compatibility. No forced replacement is
+requested. Initial installs that need sudo can open Terminal for interactive
+authorization. The last installation log is ~/Library/Logs/Brewbit-install.log.
+
 ## Scheduled updates
 
 Checks run at launch and every six hours by default while Brewbit runs.
@@ -42,8 +60,8 @@ In “Pomocnik administratora…” open the setup package and approve it in the
 macOS Installer. The package installs a root-owned launchd job and executable
 under /Library/LaunchDaemons and /Library/PrivilegedHelperTools respectively,
 both named local.hoxim.brewbit.installer. The system starts the job on demand
-for a local Unix socket. Use the same menu to remove it before deleting Brewbit,
-reassigning the account UID or installing a new helper version. Rebuilding the
+for a local Unix socket. Version 1 users can approve the version 2 update in the same menu.
+Use the menu to remove version 2 before deleting Brewbit or reassigning the account UID. Rebuilding the
 app does not replace the installed service. Confirm connectivity with
 `dist/Brewbit.app/Contents/MacOS/brewbit --check-helper`.
 
@@ -51,15 +69,26 @@ app does not replace the installed service. Confirm connectivity with
 
 The client fetches the Homebrew artifact and mounts disk images as the user.
 The service accepts requests from **any process running under the numeric UID
-used at build time**. It receives a product index and package bytes, never
-a command or source path. The service copies up to 1 GiB into a private
+used at build time**. It receives package bytes and either a pinned product index or a signed
+catalog with a cask token. It accepts no commands or paths. The service copies up to 1 GiB into a private
 directory, requires a notarized Developer ID Installer with the expected
 publisher, validates the single component receipt ID and requires a version
 newer than the existing macOS receipt. Installation runs vendor scripts as
 root. The service trusts those publishers and macOS package assessment.
 It never invokes Homebrew, requests passwords or changes sudoers.
 
-Supported receipt identities are listed in installer/src/lib.rs. They cover
+Version 2 validates the Homebrew PS512 signature using the public key from
+[Homebrew](https://github.com/Homebrew/brew/blob/main/Library/Homebrew/api/homebrew-1.pem)
+independently in the service. Dynamic requests require a catalog issued within
+48 hours, a simple HTTPS .pkg cask, a matching SHA-256, one exact installed receipt,
+a matching numeric release, and an existing root-owned app under /Applications
+with a verified Apple-anchored signature from the same Team ID. The service
+authorizes eligible upgrades by signed metadata and installed receipt. It does
+not trust local Caskroom files as evidence of publisher identity. Any process
+on the authorized account can request an eligible upgrade even outside the UI.
+Multi-component, script and disk-image installers are outside this dynamic policy.
+
+The original pinned exceptions in installer/src/lib.rs cover
 Tailscale standalone, NordVPN, AdGuard, Synology Drive 4.x and Temurin JDK 27.
 A change of signer, package layout, receipt, unsupported version format or
 same-version rebuild can require manual review. Other products use Homebrew.

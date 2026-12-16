@@ -175,14 +175,14 @@ pub fn open_terminal(mtm: MainThreadMarker) {
 }
 
 pub fn manage_installer(mtm: MainThreadMarker) {
-    let installed = crate::managed::installed();
+    let installed = crate::managed::supports_catalog();
     let alert = NSAlert::new(mtm);
     alert.setMessageText(ns_string!("Aktualizacje z uprawnieniami administratora"));
     let file = if installed {
         alert.setInformativeText(ns_string!("Usunięcie pomocnika przywróci obsługę aktualizacji przez Homebrew i Terminal. Zainstalowane aplikacje pozostaną na Macu."));
         "Brewbit-Remove.pkg"
     } else {
-        alert.setInformativeText(ns_string!("Instalator macOS poprosi o jednorazową zgodę. Usługa systemowa będzie mogła instalować nowsze, podpisane i notaryzowane pakiety Tailscale, NordVPN, AdGuard, Synology Drive i Temurin 27 na żądanie z tego konta.\n\nBrewbit nie zapisuje hasła. Usługę usuniesz z tego samego menu."));
+        alert.setInformativeText(ns_string!("Pomocnik 2.0 automatycznie rozpoznaje zgodne pakiety z podpisanego katalogu Homebrew. Procesy tego konta będą mogły zlecać aktualizacje systemowe. Wymagamy zgodnego wydawcy, podpisu Apple, notaryzacji i nowszej wersji. Instalator poprosi o jednorazową zgodę.\n\nBrewbit nie zapisuje hasła. Usługę usuniesz z tego samego menu."));
         "Brewbit-Install.pkg"
     };
     alert.addButtonWithTitle(ns_string!("Otwórz Instalator"));

@@ -1,3 +1,4 @@
+mod discovery;
 mod validate;
 use brewbit_installer::{MAX_BYTES, PRODUCTS};
 use std::{
@@ -57,9 +58,19 @@ fn receive(stream: &mut UnixStream) -> io::Result<()> {
     if header == [0xff; 9] {
         return Ok(());
     }
-    let product = PRODUCTS
-        .get(header[0] as usize)
-        .ok_or_else(|| io::Error::other("unsupported product"))?;
+    let dynamic = if header[0] == 0xfd {
+        let claim = discovery::read(stream)?;
+        if PRODUCTS.iter().any(|p| p.receipt == claim.receipt) {
+            return Err(io::Error::other("product requires pinned policy"));
+        }
+        Some(claim)
+    } else {
+        None
+    };
+    let fixed = PRODUCTS.get(header[0] as usize);
+    if dynamic.is_none() && fixed.is_none() {
+        return Err(io::Error::other("unsupported product"));
+    }
     let len = u64::from_be_bytes(header[1..].try_into().unwrap());
     if !(1..=MAX_BYTES).contains(&len) {
         return Err(io::Error::other("invalid size"));
@@ -73,8 +84,22 @@ fn receive(stream: &mut UnixStream) -> io::Result<()> {
         return Err(io::Error::other("short transfer"));
     }
     drop(output);
-    let next = validate::inspect(dir.path(), product)?;
-    if !validate::newer(&next, &product.installed()?) {
+    let (receipt, next) = if let Some(claim) = dynamic {
+        discovery::check_hash(&pkg, &claim.sha)?;
+        let team = discovery::installed_team(&claim.receipt)?;
+        let next = validate::inspect_identity(dir.path(), &claim.receipt, &team)?;
+        if next != claim.target {
+            return Err(io::Error::other("catalog version mismatch"));
+        }
+        (claim.receipt, next)
+    } else {
+        let product = fixed.ok_or_else(|| io::Error::other("unsupported product"))?;
+        (
+            product.receipt.to_string(),
+            validate::inspect(dir.path(), product)?,
+        )
+    };
+    if !validate::newer(&next, &brewbit_installer::receipt_version(&receipt)?) {
         return Err(io::Error::other("same or older version"));
     }
     let result = Command::new("/usr/sbin/installer")
@@ -84,7 +109,7 @@ fn receive(stream: &mut UnixStream) -> io::Result<()> {
         .arg(&pkg)
         .args(["-target", "/"])
         .status()?;
-    if !result.success() || product.installed()? != next {
+    if !result.success() || brewbit_installer::receipt_version(&receipt)? != next {
         return Err(io::Error::other("installation or receipt check failed"));
     }
     Ok(())
@@ -108,6 +133,20 @@ fn main() -> io::Result<()> {
     // SAFETY: geteuid has no input or memory preconditions.
     if unsafe { libc::geteuid() } != 0 {
         let args: Vec<_> = std::env::args().collect();
+        if args.len() == 5 && args[1] == "--audit-catalog" {
+            let claim = discovery::claim(&fs::read(&args[3])?, &args[2])?;
+            let dir = tempfile::tempdir()?;
+            let pkg = dir.path().join("update.pkg");
+            fs::copy(&args[4], &pkg)?;
+            discovery::check_hash(&pkg, &claim.sha)?;
+            let team = discovery::installed_team(&claim.receipt)?;
+            let next = validate::inspect_identity(dir.path(), &claim.receipt, &team)?;
+            if next != claim.target {
+                return Err(io::Error::other("catalog version mismatch"));
+            }
+            println!("Verified {}: {team}, {next:?}", claim.receipt);
+            return Ok(());
+        }
         if args.len() == 4 && args[1] == "--audit" {
             return audit(&args[2], Path::new(&args[3]));
         }

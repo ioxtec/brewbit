@@ -1,4 +1,5 @@
-//! Shared, closed list of supported products and their macOS receipt identities.
+//! Pinned product exceptions, signed catalog and macOS receipt identities.
+pub mod catalog;
 use std::{io, process::Command};
 
 pub const SOCKET: &str = "/private/var/run/local.hoxim.brewbit.sock";
@@ -66,22 +67,27 @@ pub fn version(value: &str) -> io::Result<Vec<u32>> {
 
 impl Product {
     pub fn installed(&self) -> io::Result<Vec<u32>> {
-        let out = Command::new("/usr/sbin/pkgutil")
-            .env_clear()
-            .env("LC_ALL", "C")
-            .args(["--pkg-info", self.receipt])
-            .output()?;
-        if !out.status.success() {
-            return Err(io::Error::other("missing installed receipt"));
-        }
-        let text = String::from_utf8_lossy(&out.stdout);
-        let value = text
-            .lines()
-            .find_map(|s| s.strip_prefix("version: "))
-            .ok_or_else(|| io::Error::other("missing receipt version"))?;
-        version(value)
+        receipt_version(self.receipt)
     }
+}
+pub fn receipt_version(receipt: &str) -> io::Result<Vec<u32>> {
+    let out = Command::new("/usr/sbin/pkgutil")
+        .env_clear()
+        .env("LC_ALL", "C")
+        .args(["--pkg-info", receipt])
+        .output()?;
+    if !out.status.success() {
+        return Err(io::Error::other("missing installed receipt"));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let value = text
+        .lines()
+        .find_map(|s| s.strip_prefix("version: "))
+        .ok_or_else(|| io::Error::other("missing receipt version"))?;
+    version(value)
+}
 
+impl Product {
     pub fn target(&self, brew: &str) -> io::Result<Vec<u32>> {
         let invalid = || io::Error::other("unknown Homebrew version format");
         match self.name {

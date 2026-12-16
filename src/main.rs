@@ -1,4 +1,6 @@
 mod brew;
+mod browser;
+mod catalog;
 mod managed;
 mod menu;
 mod platform;
@@ -11,6 +13,19 @@ fn main() {
             std::process::exit(1);
         }
         println!("Brewbit installer ready");
+        return;
+    }
+    if std::env::args().any(|arg| arg == "--check-catalog") {
+        let lib = catalog::load().expect("signed catalog");
+        println!(
+            "{} entries, {} installed, {} suggestions",
+            lib.apps.len(),
+            lib.installed,
+            lib.suggestions
+        );
+        for id in lib.results("", Some(catalog::Status::Adopt)) {
+            println!("{}", lib.apps[id].token);
+        }
         return;
     }
     menu::run(std::env::args().any(|arg| arg == "--verify"));
