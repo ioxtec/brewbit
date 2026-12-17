@@ -3,7 +3,9 @@ mod browser;
 mod catalog;
 mod managed;
 mod menu;
+mod panel;
 mod platform;
+mod progress;
 mod settings;
 
 fn main() {

@@ -43,8 +43,12 @@ Pinned packages remain pinned. Disabled packages cannot be upgraded.
 If updates are available, Brewbit waits for ten minutes without session input,
 checking once per minute. At that point it refreshes metadata, checks idle
 time again and upgrades formulae and selected casks separately. The Mac must be awake. Starting
-to use it during installation does not interrupt an upgrade. Manual checks
-via “Sprawdź i uaktualnij” bypass idle and automatic-install preferences.
+to use it during installation does not interrupt an upgrade. “Sprawdź” refreshes the list without installing packages. “Uaktualnij” runs
+the upgrade immediately, bypassing idle and automatic-install preferences.
+The menu bar counter tracks processed packages, including failed attempts.
+Each package is processed individually, then Homebrew checks the results.
+The last verified batch stays separate from pending updates across relaunches
+in ~/Library/Application Support/Brewbit/last-updates.json.
 A second scan reports outstanding updates. Disabling self-updating casks
 uses --greedy-latest instead. The last run is in ~/Library/Logs/Brewbit.log.
 Verification uses ~/Library/Logs/Brewbit-verify.log.
@@ -102,8 +106,8 @@ It also verifies that Tailscale fails the NordVPN publisher check.
 
 ## Interactive fallback
 
-If sudo requires an interactive terminal, use “Dokończ aktualizacje w Terminalu…”.
+If sudo requires an interactive terminal, use “Autoryzuj…”.
 The bundled Upgrade.command retries the upgrade as the current user. Only sudo
 prompts for authentication. Brewbit never reads or stores passwords. You can
 opt into opening Terminal automatically on authentication failures. After the
-command finishes, use “Sprawdź i uaktualnij” or wait for the next scheduled check.
+command finishes, use “Sprawdź” or wait for the next scheduled check.

@@ -4,6 +4,10 @@ use crate::{
     browser::Browser,
     catalog::{self, App, Library},
 };
+use crate::{
+    panel::Panel,
+    progress::{Dashboard, Event, History},
+};
 use objc2::{
     DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -11,13 +15,14 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSButton, NSImage, NSMenu, NSMenuItem,
-    NSStatusBar, NSStatusItem,
+    NSApplication, NSApplicationActivationPolicy, NSButton, NSMenu, NSMenuItem, NSStatusBar,
+    NSStatusItem,
 };
 use objc2_foundation::{MainThreadMarker, NSObject, NSString, NSTimer};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     process::Command,
+    sync::mpsc::{self, Receiver},
     thread::{self, JoinHandle},
     time::{Duration, SystemTime},
 };
@@ -32,6 +37,10 @@ type Worker = JoinHandle<Work>;
 
 struct State {
     status: Retained<NSStatusItem>,
+    panel: Panel,
+    dashboard: RefCell<Dashboard>,
+    events: RefCell<Option<Receiver<Event>>>,
+    preview: Cell<bool>,
     browser: OnceCell<Browser>,
     next: Cell<SystemTime>,
     previous: RefCell<Option<Result<Summary, String>>>,
@@ -51,6 +60,15 @@ define_class!(
     struct Controller;
 
     impl Controller {
+        #[unsafe(method(togglePanel:))]
+        fn toggle(&self,_sender:&AnyObject){ self.ivars().panel.toggle(&self.ivars().status); }
+
+        #[unsafe(method(preview:))]
+        fn preview(&self,_sender:&AnyObject){ self.start(Trigger::Preview); }
+
+        #[unsafe(method(moreActions:))]
+        fn more(&self,sender:&NSButton){ self.actions(sender); }
+
         #[unsafe(method(browseApps:))]
         fn browse(&self, _sender:&AnyObject) { self.open_browser(false); }
 
@@ -85,21 +103,25 @@ define_class!(
 
         #[unsafe(method(openSettings:))]
         fn open_settings(&self, _sender: &AnyObject) {
+            self.ivars().panel.close();
             if settings::show(self.mtm()) { self.start(Trigger::Scheduled); }
         }
 
         #[unsafe(method(manageInstaller:))]
         fn manage_installer(&self, _sender: &AnyObject) {
+            self.ivars().panel.close();
             settings::manage_installer(self.mtm());
         }
 
         #[unsafe(method(openTerminal:))]
         fn open_terminal(&self, _sender: &AnyObject) {
+            self.ivars().panel.close();
             settings::open_terminal(self.mtm());
         }
 
         #[unsafe(method(openLog:))]
         fn open_log(&self, _sender: &AnyObject) {
+            self.ivars().panel.close();
             let _ = Command::new("/usr/bin/open").arg(brew::log_path()).status();
         }
 
@@ -118,6 +140,7 @@ impl Controller {
     }
 
     fn open_browser(&self, suggestions: bool) {
+        self.ivars().panel.close();
         self.browser().show(suggestions, self.mtm());
         self.library_job(None);
     }
@@ -132,7 +155,8 @@ impl Controller {
             None => "Odświeżam katalog…".into(),
         };
         self.browser().update(true, &title);
-        self.render("arrow.triangle.2.circlepath", &title, &[], true, false);
+        state.dashboard.borrow_mut().begin(&title, false);
+        self.draw();
         state.worker.replace(Some(thread::spawn(move || {
             let message = app
                 .map(|a| catalog::install(&a).unwrap_or_else(|e| e))
@@ -151,24 +175,53 @@ impl Controller {
         if state.worker.borrow().is_some() {
             return;
         }
-        state.idle_deadline.set(None);
         let prefs = Preferences::load();
+        state.preview.set(trigger == Trigger::Preview);
+        let (tx, rx) = mpsc::channel();
+        state.events.replace(Some(rx));
+        state
+            .dashboard
+            .borrow_mut()
+            .begin("Sprawdzam aktualizacje…", true);
         self.browser()
             .update(true, "Sprawdzam dostępne aktualizacje…");
-        self.render(
-            "arrow.triangle.2.circlepath",
-            "Sprawdzam Homebrew…",
-            &[],
-            true,
-            false,
-        );
+        self.draw();
         state.worker.replace(Some(thread::spawn(move || Work {
-            check: Some(brew::check(trigger, prefs)),
+            check: Some(brew::check(trigger, prefs, |event| {
+                let _ = tx.send(event);
+            })),
             library: catalog::load(),
             message: String::new(),
         })));
-        self.schedule(Duration::from_secs(2));
+        self.schedule(Duration::from_millis(250));
     }
+
+    fn draw(&self) {
+        let s = self.ivars();
+        s.panel.render(
+            self,
+            &s.status,
+            &s.dashboard.borrow(),
+            &self.browser().library.borrow(),
+        );
+    }
+
+    fn receive(&self) {
+        let state = self.ivars();
+        let mut changed = false;
+        if let Some(rx) = state.events.borrow().as_ref() {
+            for event in rx.try_iter() {
+                state.dashboard.borrow_mut().apply(event);
+                changed = true;
+            }
+        }
+        if changed {
+            self.browser()
+                .update(true, &state.dashboard.borrow().subtitle);
+            self.draw();
+        }
+    }
+
     fn schedule(&self, delay: Duration) {
         if let Some(timer) = self.ivars().timer.take() {
             timer.invalidate();
@@ -199,7 +252,10 @@ impl Controller {
                 return self.schedule(IDLE_RETRY);
             }
             None => return self.start(Trigger::Scheduled),
-            Some(false) => return self.schedule(Duration::from_secs(2)),
+            Some(false) => {
+                self.receive();
+                return self.schedule(Duration::from_millis(250));
+            }
             Some(true) => {}
         }
         let result = state
@@ -212,6 +268,7 @@ impl Controller {
                 library: Err("Błąd odczytu katalogu".into()),
                 message: String::new(),
             });
+        state.events.take();
         let browser = self.browser();
         match result.library {
             Ok(data) => {
@@ -223,9 +280,19 @@ impl Controller {
         let fresh = result.check.is_some();
         if let Some(check) = result.check {
             let waiting = check.as_ref().is_ok_and(|s| s.deferred);
-            let deadline = SystemTime::now() + Preferences::load().interval();
+            let deadline = if state.preview.replace(false) {
+                state.next.get()
+            } else {
+                SystemTime::now() + Preferences::load().interval()
+            };
             state.next.set(deadline);
-            state.idle_deadline.set(waiting.then_some(deadline));
+            let keep_waiting = state.idle_deadline.get().is_some()
+                && check
+                    .as_ref()
+                    .is_ok_and(|s| s.remaining.iter().any(|p| p.eligible()) && !s.failed);
+            state
+                .idle_deadline
+                .set((waiting || keep_waiting).then_some(deadline));
             state.previous.replace(Some(check));
             let date = Command::new("/bin/date")
                 .arg("+%H:%M")
@@ -245,61 +312,33 @@ impl Controller {
         } else {
             delay
         });
-        match state.previous.borrow().as_ref() {
-            Some(Err(e)) => self.render("exclamationmark.triangle", e, &[], false, false),
-            Some(Ok(summary)) => self.show_summary(summary, fresh),
-            None => self.render("shippingbox", "Homebrew", &[], false, false),
+        if let Some(result) = state.previous.borrow().as_ref() {
+            let mut d = state.dashboard.borrow_mut();
+            d.finish(result, &state.last_time.borrow());
+            if fresh
+                && let Ok(summary) = result
+                && !summary.updated.is_empty()
+            {
+                d.history = History {
+                    packages: summary.updated.clone(),
+                    date: crate::progress::date(None),
+                };
+                if !state.verify {
+                    let _ = d.history.save();
+                }
+            }
+        }
+        self.draw();
+        if fresh && state.dashboard.borrow().admin && Preferences::load().open_terminal {
+            settings::open_terminal(self.mtm());
         }
         if state.verify {
             NSApplication::sharedApplication(self.mtm()).terminate(None);
         }
     }
-    fn show_summary(&self, summary: &Summary, fresh: bool) {
-        let (icon, title) = if summary.deferred {
-            ("clock", "Czekam na 10 min bezczynności".to_owned())
-        } else if summary.needs_admin {
-            ("lock.circle", "Wymagana zgoda administratora".to_owned())
-        } else if summary.failed {
-            ("exclamationmark.triangle", "Błąd aktualizacji".to_owned())
-        } else if !summary.remaining.is_empty() {
-            (
-                "arrow.down.circle",
-                format!("Dostępne aktualizacje: {}", summary.remaining.len()),
-            )
-        } else {
-            ("checkmark.circle", "Pakiety są aktualne".to_owned())
-        };
-        let mut lines = Vec::new();
-        for p in &summary.remaining {
-            lines.push(p.description());
-        }
-        if !summary.updated.is_empty() {
-            lines.push(format!("Zaktualizowano: {}", summary.updated.len()));
-            lines.extend(summary.updated.iter().map(|p| p.description()));
-        }
-        self.render(icon, &title, &lines, false, summary.needs_admin);
-        if fresh && summary.needs_admin && Preferences::load().open_terminal {
-            settings::open_terminal(self.mtm());
-        }
-    }
-
-    fn render(&self, icon: &str, title: &str, details: &[String], busy: bool, needs_admin: bool) {
+    fn actions(&self, sender: &NSButton) {
         let mtm = self.mtm();
-        let status = &self.ivars().status;
-        if let Some(button) = status.button(mtm) {
-            let tip = NSString::from_str(&format!("Brewbit · {title}"));
-            let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                &NSString::from_str(icon),
-                Some(&tip),
-            );
-            button.setImage(image.as_deref());
-            button.setToolTip(Some(&tip));
-            button.setTitle(&NSString::from_str(if image.is_none() {
-                "Brewbit"
-            } else {
-                ""
-            }));
-        }
+        let busy = self.ivars().worker.borrow().is_some();
         let menu = NSMenu::new(mtm);
         menu.setAutoenablesItems(false);
         let add = |text: &str, action: Option<Sel>, enabled: bool| {
@@ -315,22 +354,6 @@ impl Controller {
             }
             menu.addItem(&item);
         };
-        add(&format!("Brewbit  ·  {title}"), None, false);
-        for line in details {
-            add(line, None, false);
-        }
-        if !busy {
-            let date = self.ivars().last_time.borrow();
-            add(
-                &format!(
-                    "Ostatnia próba: {date}  ·  co {} godz.",
-                    Preferences::load().hours
-                ),
-                None,
-                false,
-            );
-        }
-        menu.addItem(&NSMenuItem::separatorItem(mtm));
         add("Szukaj aplikacji…", Some(sel!(browseApps:)), true);
         let suggestions = self.browser().library.borrow().suggestions;
         add(
@@ -339,7 +362,7 @@ impl Controller {
             true,
         );
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        if needs_admin {
+        if self.ivars().dashboard.borrow().admin {
             add(
                 "Dokończ aktualizacje w Terminalu…",
                 Some(sel!(openTerminal:)),
@@ -352,7 +375,7 @@ impl Controller {
             !busy,
         );
         add("Ustawienia…", Some(sel!(openSettings:)), !busy);
-        add("Sprawdź i uaktualnij", Some(sel!(checkNow:)), !busy);
+
         add(
             "Otwórz dziennik",
             Some(sel!(openLog:)),
@@ -366,7 +389,11 @@ impl Controller {
             add("Dziennik instalacji", Some(sel!(installLog:)), true);
         }
         add("Zakończ Brewbit", Some(sel!(terminate:)), !busy);
-        status.setMenu(Some(&menu));
+        menu.popUpMenuPositioningItem_atLocation_inView(
+            None,
+            objc2_foundation::NSPoint::new(0., 0.),
+            Some(sender),
+        );
     }
 }
 
@@ -375,6 +402,13 @@ pub fn run(verify: bool) {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let obj = Controller::alloc(mtm).set_ivars(State {
+        panel: Panel::new(mtm),
+        dashboard: RefCell::new(Dashboard {
+            history: History::load(),
+            ..Default::default()
+        }),
+        preview: Cell::new(false),
+        events: RefCell::new(None),
         browser: OnceCell::new(),
         next: Cell::new(SystemTime::now()),
         previous: RefCell::new(None),
@@ -387,6 +421,14 @@ pub fn run(verify: bool) {
     });
     // SAFETY: Initialize NSObject exactly once and use a matching NSTimer selector.
     let controller: Retained<Controller> = unsafe { msg_send![super(obj), init] };
+    // SAFETY: The controller outlives the status button and accepts the sender argument.
+    let status = &controller.ivars().status;
+    if let Some(button) = status.button(mtm) {
+        unsafe {
+            button.setTarget(Some(&controller));
+            button.setAction(Some(sel!(togglePanel:)));
+        }
+    }
     if verify {
         settings::verify_dialog(mtm);
     }
@@ -397,6 +439,9 @@ pub fn run(verify: bool) {
     });
     if std::env::args().any(|a| a == "--browser") {
         controller.browser().show(false, mtm);
+    }
+    if std::env::args().any(|a| a == "--panel") {
+        controller.ivars().panel.toggle(status);
     }
     app.run();
 }

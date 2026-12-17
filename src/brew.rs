@@ -1,7 +1,8 @@
+use crate::progress::{Event, Stage};
 use crate::{catalog::SignedIndex, managed};
 use crate::{platform, settings::Preferences};
 use brewbit_installer::{Product, product};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     env,
     fs::{self, File},
@@ -16,19 +17,19 @@ struct Report {
     casks: Vec<Package>,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Clone, Deserialize, Serialize, Debug)]
 pub struct Package {
-    name: String,
+    pub name: String,
     installed_versions: Vec<String>,
     current_version: String,
     #[serde(default)]
     pinned: bool,
-    #[serde(skip)]
+    #[serde(default)]
     cask: bool,
 }
 
 impl Package {
-    fn eligible(&self) -> bool {
+    pub fn eligible(&self) -> bool {
         !self.pinned
     }
 
@@ -80,15 +81,16 @@ impl Package {
         })
     }
 
-    pub fn description(&self) -> String {
-        let suffix = if self.pinned { " (blokada)" } else { "" };
+    pub fn versions(&self) -> String {
         format!(
-            "{}   {} → {}{}",
-            self.name,
+            "{}  →  {}",
             self.installed_versions.join(", "),
-            self.current_version,
-            suffix
+            self.current_version
         )
+    }
+
+    pub fn is_app(&self) -> bool {
+        self.cask
     }
 }
 
@@ -106,6 +108,7 @@ type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Trigger {
     Verify,
+    Preview,
     Scheduled,
     Manual,
 }
@@ -134,7 +137,7 @@ impl Plan {
 
     fn action(self, idle: impl FnOnce() -> bool) -> Action {
         match self.trigger {
-            Trigger::Verify => Action::Report,
+            Trigger::Verify | Trigger::Preview => Action::Report,
             Trigger::Manual => Action::Install,
             Trigger::Scheduled if !self.prefs.automatic => Action::Report,
             Trigger::Scheduled if self.prefs.idle_only && !idle() => Action::WaitForIdle,
@@ -164,66 +167,54 @@ fn scan(
     Ok(report.formulae)
 }
 
-fn upgrade(
+fn upgrade_one(
     plan: Plan,
-    before: &[Package],
-    index: Option<&SignedIndex>,
-    errors: &mut Vec<String>,
+    p: &Package,
+    dynamic: Option<&SignedIndex>,
     run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>,
-) -> bool {
-    let mut failed = false;
-    let dynamic = index.filter(|_| managed::active() && managed::supports_catalog());
-    let mut casks = vec!["upgrade", "--cask", plan.flag()];
-    if before.iter().any(|p| !p.cask && p.eligible()) {
-        failed |= run(&["upgrade", "--formula"]).is_err();
+    mut stage: impl FnMut(Stage),
+) -> Result<()> {
+    if p.name.starts_with('-') || p.name.is_empty() {
+        return Err("Niepoprawna nazwa pakietu".into());
     }
-    for p in before.iter().filter(|p| p.cask && p.eligible()) {
-        if let Some(item) = p.managed_product().filter(|_| managed::active()) {
-            let result = (|| {
-                let target = item.target(&p.current_version).map_err(|e| e.to_string())?;
-                if item.installed().map_err(|e| e.to_string())? >= target {
-                    return Err(String::from("Ambiguous installer version"));
-                }
-                run(&["fetch", "--cask", item.name])?;
-                let path = run(&["--cache", "--cask", item.name])?;
-                let path = std::str::from_utf8(&path)
-                    .map_err(|e| e.to_string())?
-                    .trim();
-                managed::install(item, Path::new(path)).map_err(|e| e.to_string())
-            })();
-            if let Err(e) = result {
-                errors.push(format!("{} — {}", p.name, e));
-                failed = true;
-            }
-        } else if let Some(data) = dynamic.filter(|i| p.detected(i).is_some()) {
-            let result = (|| {
-                let name = format!("homebrew/cask/{}", p.name);
-                run(&["fetch", "--cask", &name])?;
-                let path = run(&["--cache", "--cask", &name])?;
-                let path = std::str::from_utf8(&path)
-                    .map_err(|e| e.to_string())?
-                    .trim();
-                managed::discovered(&p.name, Path::new(path), &data.bytes)
-                    .map_err(|e| e.to_string())
-            })();
-            if let Err(e) = result {
-                errors.push(format!("{} — {}", p.name, e));
-                failed = true;
-            }
-        } else if p.name.starts_with('-') || p.name.is_empty() {
-            failed = true;
+    let fixed = p.managed_product().filter(|_| managed::active());
+    let discovered = dynamic.filter(|i| p.detected(i).is_some());
+    if fixed.is_none() && discovered.is_none() {
+        stage(Stage::Upgrading);
+        if p.cask {
+            run(&["upgrade", "--cask", plan.flag(), &p.name])?;
         } else {
-            casks.push(&p.name);
+            run(&["upgrade", "--formula", &p.name])?;
+        }
+        return Ok(());
+    }
+    if let Some(item) = fixed {
+        let target = item.target(&p.current_version).map_err(|e| e.to_string())?;
+        if item.installed().map_err(|e| e.to_string())? >= target {
+            return Err("Ambiguous installer version".into());
         }
     }
-    if casks.len() > 3 {
-        failed |= run(&casks).is_err();
+    let name = format!("homebrew/cask/{}", p.name);
+    stage(Stage::Fetching);
+    run(&["fetch", "--cask", &name])?;
+    let path = run(&["--cache", "--cask", &name])?;
+    let path = Path::new(
+        std::str::from_utf8(&path)
+            .map_err(|e| e.to_string())?
+            .trim(),
+    );
+    stage(Stage::Installing);
+    match (fixed, discovered) {
+        (Some(item), _) => managed::install(item, path),
+        (_, Some(data)) => managed::discovered(&p.name, path, &data.bytes),
+        _ => unreachable!(),
     }
-    failed
+    .map_err(|e| e.to_string())
 }
 
 fn cycle_with_index(
     load_index: impl FnOnce() -> Option<SignedIndex>,
+    mut send: impl FnMut(Event),
     plan: Plan,
     idle: impl FnOnce() -> bool,
     mut run: impl FnMut(&[&str]) -> Result<Vec<u8>>,
@@ -231,6 +222,7 @@ fn cycle_with_index(
     if plan.trigger != Trigger::Verify {
         run(&["update"])?;
     }
+    send(Event::Scanning);
     let data = load_index();
     let before = scan(plan, data.as_ref(), &mut run)?;
     let available = before.iter().any(Package::eligible);
@@ -247,17 +239,32 @@ fn cycle_with_index(
     }
     // A partial upgrade can succeed for some packages. Always check the result again.
     let mut installer_errors = Vec::new();
-    let failed = upgrade(
-        plan,
-        &before,
-        data.as_ref(),
-        &mut installer_errors,
-        &mut run,
-    );
+    let dynamic = data
+        .as_ref()
+        .filter(|_| managed::active() && managed::supports_catalog());
+    send(Event::Queue(before.clone()));
+    for (index, p) in before.iter().enumerate().filter(|(_, p)| p.eligible()) {
+        let result = upgrade_one(plan, p, dynamic, &mut run, |stage| {
+            send(Event::Step(index, stage))
+        });
+        if let Err(e) = result {
+            installer_errors.push(format!("{} — {}", p.name, e));
+            send(Event::Step(index, Stage::Failed));
+        } else {
+            send(Event::Step(index, Stage::Processed));
+        }
+    }
+    let failed = !installer_errors.is_empty();
+    send(Event::Verifying);
     let remaining = scan(plan, data.as_ref(), &mut run)?;
     let updated = before
         .into_iter()
-        .filter(|p| p.eligible() && !remaining.iter().any(|r| r.name == p.name))
+        .filter(|p| {
+            p.eligible()
+                && !remaining
+                    .iter()
+                    .any(|r| r.name == p.name && r.cask == p.cask)
+        })
         .collect();
     Ok(Summary {
         updated,
@@ -267,6 +274,39 @@ fn cycle_with_index(
         deferred: false,
         installer_errors,
     })
+}
+
+// Migrate the last completed run once, before the next check rotates the old log.
+pub fn previous_updates() -> Vec<Package> {
+    let Ok(log) = fs::read_to_string(log_path()) else {
+        return vec![];
+    };
+    if !log.trim_end().ends_with("Scan complete") {
+        return vec![];
+    }
+    let mut scans = log.split("$ brew outdated --json").skip(1).filter_map(|s| {
+        let (_, json) = s.split_once('\n')?;
+        let report = serde_json::Deserializer::from_str(json)
+            .into_iter::<Report>()
+            .next()?
+            .ok()?;
+        let mut packages = report.formulae;
+        packages.extend(report.casks.into_iter().map(|mut p| {
+            p.cask = true;
+            p
+        }));
+        Some(packages)
+    });
+    let (Some(mut before), Some(after)) = (scans.next(), scans.next()) else {
+        return vec![];
+    };
+    before.retain(|p| {
+        p.eligible()
+            && !after
+                .iter()
+                .any(|r| p.name == r.name && p.cask == r.cask && !r.satisfied())
+    });
+    before
 }
 
 pub fn log_path() -> PathBuf {
@@ -301,7 +341,7 @@ pub fn command() -> Result<Command> {
     Ok(cmd)
 }
 
-pub fn check(trigger: Trigger, prefs: Preferences) -> Result<Summary> {
+pub fn check(trigger: Trigger, prefs: Preferences, send: impl FnMut(Event)) -> Result<Summary> {
     let path = if trigger == Trigger::Verify {
         log_path().with_file_name("Brewbit-verify.log")
     } else {
@@ -313,6 +353,7 @@ pub fn check(trigger: Trigger, prefs: Preferences) -> Result<Summary> {
     let mut needs_admin = false;
     let mut result = cycle_with_index(
         || SignedIndex::load().ok(),
+        send,
         Plan { trigger, prefs },
         platform::idle,
         |args| {
@@ -362,7 +403,7 @@ mod tests {
         idle: impl FnOnce() -> bool,
         run: impl FnMut(&[&str]) -> Result<Vec<u8>>,
     ) -> Result<Summary> {
-        cycle_with_index(|| None, plan, idle, run)
+        cycle_with_index(|| None, |_| {}, plan, idle, run)
     }
     fn scheduled() -> Plan {
         Plan {
@@ -397,6 +438,23 @@ mod tests {
         assert_eq!(plan.action(|| false), Action::Install);
         plan.prefs.include_self_updating = false;
         assert_eq!(plan.flag(), "--greedy-latest");
+    }
+
+    #[test]
+    fn preview_returns_the_queue_without_installing() {
+        let mut plan = scheduled();
+        plan.trigger = Trigger::Preview;
+        let summary = cycle(
+            plan,
+            || true,
+            |args| {
+                assert_ne!(args[0], "upgrade");
+                Ok(OLD.into())
+            },
+        )
+        .unwrap();
+        assert_eq!(summary.remaining.len(), 1);
+        assert!(summary.updated.is_empty());
     }
 
     #[test]
@@ -447,7 +505,46 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(calls, ["upgrade --formula", "upgrade --cask --greedy demo"]);
+        assert_eq!(
+            calls,
+            ["upgrade --formula foo", "upgrade --cask --greedy demo"]
+        );
+    }
+
+    #[test]
+    fn progress_reports_partial_failures_in_order() {
+        let mut events = vec![];
+        let mixed = r#"{"formulae":[{"name":"foo","installed_versions":["1"],"current_version":"2"}],"casks":[{"name":"demo","installed_versions":["1"],"current_version":"2"}]}"#;
+        let mut scans = 0;
+        let summary = cycle_with_index(
+            || None,
+            |e| events.push(e),
+            scheduled(),
+            || true,
+            |args| match args[0] {
+                "outdated" => {
+                    scans += 1;
+                    Ok(if scans == 1 { mixed } else { OLD }.into())
+                }
+                "upgrade" if args.last() == Some(&"demo") => Err("failed".into()),
+                _ => Ok(vec![]),
+            },
+        )
+        .unwrap();
+        assert!(matches!(
+            events.as_slice(),
+            [
+                Event::Scanning,
+                Event::Queue(_),
+                Event::Step(0, Stage::Upgrading),
+                Event::Step(0, Stage::Processed),
+                Event::Step(1, Stage::Upgrading),
+                Event::Step(1, Stage::Failed),
+                Event::Verifying
+            ]
+        ));
+        assert_eq!(summary.updated[0].name, "foo");
+        assert_eq!(summary.remaining[0].name, "demo");
     }
 
     #[test]

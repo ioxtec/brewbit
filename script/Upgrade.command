@@ -10,7 +10,7 @@ scope=--greedy
 if [[ "$(/usr/bin/defaults read local.hoxim.brewbit SkipSelfUpdating 2>/dev/null || true)" == 1 ]]; then scope=--greedy-latest; fi
 echo "$brew upgrade $scope"
 if HOMEBREW_NO_AUTO_UPDATE=1 "$brew" upgrade $scope; then
-    echo 'Gotowe. W menu Brewbit wybierz „Sprawdź i uaktualnij”, aby odświeżyć stan.'
+    echo 'Gotowe. W menu Brewbit wybierz „Sprawdź”, aby odświeżyć stan.'
 else
     echo 'Aktualizacja nie powiodła się. Sprawdź komunikaty powyżej.'
     exit 1
