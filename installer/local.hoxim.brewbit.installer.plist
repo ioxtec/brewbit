@@ -3,6 +3,9 @@
 <plist version="1.0"><dict>
   <key>Label</key><string>local.hoxim.brewbit.installer</string>
   <key>ProgramArguments</key><array><string>/Library/PrivilegedHelperTools/local.hoxim.brewbit.installer</string></array>
+  <key>EnvironmentVariables</key><dict>
+    <key>BREWBIT_OWNER_UID</key><string>unconfigured</string>
+  </dict>
   <key>ProcessType</key><string>Background</string>
   <key>Sockets</key><dict>
     <key>Packages</key><dict>

@@ -1,0 +1,47 @@
+name: Release Brewbit
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: brewbit-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - name: Check and test
+        run: |
+          cargo fmt --all --check
+          cargo test --workspace --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build and verify archive
+        id: archive
+        run: ./script/archive.sh
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.archive.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Brewbit $VERSION is already published."
+            exit 0
+          fi
+          zip="dist/Brewbit-$VERSION-macOS-arm64.zip"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Brewbit $VERSION" \
+            --notes-file dist/RELEASE_NOTES.md "$zip" "$zip.sha256"

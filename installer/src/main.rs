@@ -43,7 +43,10 @@ fn listener() -> io::Result<UnixListener> {
 fn receive(stream: &mut UnixStream) -> io::Result<()> {
     let mut uid = 0;
     let mut gid = 0;
-    let owner = option_env!("BREWBIT_OWNER_UID").and_then(|s| s.parse::<u32>().ok());
+    let owner = std::env::var("BREWBIT_OWNER_UID")
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|&uid| uid >= 501);
     // SAFETY: Both output pointers stay valid for this getsockopt-style call.
     if unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) } != 0
         || Some(uid) != owner

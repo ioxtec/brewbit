@@ -182,7 +182,7 @@ pub fn manage_installer(mtm: MainThreadMarker) {
         alert.setInformativeText(ns_string!("Usunięcie pomocnika przywróci obsługę aktualizacji przez Homebrew i Terminal. Zainstalowane aplikacje pozostaną na Macu."));
         "Brewbit-Remove.pkg"
     } else {
-        alert.setInformativeText(ns_string!("Pomocnik 2.0 automatycznie rozpoznaje zgodne pakiety z podpisanego katalogu Homebrew. Procesy tego konta będą mogły zlecać aktualizacje systemowe. Wymagamy zgodnego wydawcy, podpisu Apple, notaryzacji i nowszej wersji. Instalator poprosi o jednorazową zgodę.\n\nBrewbit nie zapisuje hasła. Usługę usuniesz z tego samego menu."));
+        alert.setInformativeText(ns_string!("Pomocnik 2.1 automatycznie rozpoznaje zgodne pakiety z podpisanego katalogu Homebrew. Procesy tego konta będą mogły zlecać aktualizacje systemowe. Wymagamy zgodnego wydawcy, podpisu Apple, notaryzacji i nowszej wersji. Instalator poprosi o jednorazową zgodę.\n\nBrewbit nie zapisuje hasła. Usługę usuniesz z tego samego menu."));
         "Brewbit-Install.pkg"
     };
     alert.addButtonWithTitle(ns_string!("Otwórz Instalator"));

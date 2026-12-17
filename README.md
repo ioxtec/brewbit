@@ -1,7 +1,23 @@
 # Brewbit
 
-Rust menu bar app for macOS 14+ using AppKit through objc2. Requires Homebrew
-in /opt/homebrew or /usr/local, Rust (edition 2024) and Apple command line tools.
+Brewbit is a Rust menu bar app for macOS 14+ with a native AppKit interface in Polish.
+Track pending updates, watch per-package progress and review recently installed versions.
+Hover over the toolbar icons to see their actions.
+
+## Download
+
+[Get the latest release](https://github.com/ioxtec/brewbit/releases/latest) for Apple Silicon.
+Install Homebrew in /opt/homebrew or /usr/local. The catalog expects Homebrew 7.
+Download the ZIP and its matching .sha256 file into the same folder and run
+`shasum -a 256 -c Brewbit-*.zip.sha256` there. Extract Brewbit.app and move it to Applications.
+
+The app is ad hoc signed. The optional helper packages are unsigned.
+These builds lack Developer ID signing and Apple notarization. Gatekeeper may block
+them. You can also review the source and build locally.
+
+## Build from source
+
+Install stable Rust (edition 2024) and Apple command line tools.
 
 - `./script/build_and_run.sh --build` creates a locally signed dist/Brewbit.app.
 - `./script/build_and_run.sh --verify` initializes the settings controls and runs
@@ -43,7 +59,7 @@ Pinned packages remain pinned. Disabled packages cannot be upgraded.
 If updates are available, Brewbit waits for ten minutes without session input,
 checking once per minute. At that point it refreshes metadata, checks idle
 time again and upgrades formulae and selected casks separately. The Mac must be awake. Starting
-to use it during installation does not interrupt an upgrade. “Sprawdź” refreshes the list without installing packages. “Uaktualnij” runs
+to use it during installation does not interrupt an upgrade. “Odśwież listę aktualizacji” refreshes the list without installing packages. “Uaktualnij” runs
 the upgrade immediately, bypassing idle and automatic-install preferences.
 The menu bar counter tracks processed packages, including failed attempts.
 Each package is processed individually, then Homebrew checks the results.
@@ -55,10 +71,9 @@ Verification uses ~/Library/Logs/Brewbit-verify.log.
 
 ## Optional macOS installer service
 
-Build as the Mac account that will use Brewbit. The generated packages are
-local, unsigned installer packages for this machine. The embedded executable
-uses an ad hoc signature and the hardened runtime. These are development
-artifacts and are unsuitable for distribution.
+Install while signed in to the desktop account that will use Brewbit.
+Setup binds the service to the active console UID (501 or higher) at installation.
+The embedded executable uses an ad hoc signature and the hardened runtime.
 
 In “Pomocnik administratora…” open the setup package and approve it in the
 macOS Installer. The package installs a root-owned launchd job and executable
@@ -73,7 +88,7 @@ app does not replace the installed service. Confirm connectivity with
 
 The client fetches the Homebrew artifact and mounts disk images as the user.
 The service accepts requests from **any process running under the numeric UID
-used at build time**. It receives package bytes and either a pinned product index or a signed
+selected at installation**. It receives package bytes and either a pinned product index or a signed
 catalog with a cask token. It accepts no commands or paths. The service copies up to 1 GiB into a private
 directory, requires a notarized Developer ID Installer with the expected
 publisher, validates the single component receipt ID and requires a version
@@ -110,4 +125,15 @@ If sudo requires an interactive terminal, use “Autoryzuj…”.
 The bundled Upgrade.command retries the upgrade as the current user. Only sudo
 prompts for authentication. Brewbit never reads or stores passwords. You can
 opt into opening Terminal automatically on authentication failures. After the
-command finishes, use “Sprawdź” or wait for the next scheduled check.
+command finishes, use “Odśwież listę aktualizacji” or wait for the next scheduled check.
+
+## Releases
+
+A push to main runs formatting checks, tests and Clippy on a standard macOS
+GitHub Actions runner. It publishes the verified ZIP and SHA-256 checksum.
+The Cargo package version is the minimum release version. Each new commit
+released after that increments the patch number unless the manifest specifies
+a higher version. The Git tag and bundle contain the released version.
+Add a matching `## X.Y.Z` section to CHANGELOG.md for curated notes.
+Otherwise the workflow lists commit subjects since the previous release.
+Run `./script/archive.sh` on Apple Silicon to build a local preview.

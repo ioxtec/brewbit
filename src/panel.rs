@@ -10,9 +10,7 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::*;
-use objc2_foundation::{
-    MainThreadMarker, NSPoint, NSRect, NSRectEdge, NSSize, NSString, ns_string,
-};
+use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSRectEdge, NSSize, NSString};
 
 const WIDTH: f64 = 380.;
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
@@ -46,25 +44,29 @@ fn icon(parent: &NSView, r: NSRect, name: &str, color: &NSColor) {
     parent.addSubview(&view);
 }
 
-fn button(
+fn icon_button(
     parent: &NSView,
     target: &AnyObject,
-    r: NSRect,
-    title: &str,
+    frame: NSRect,
+    image: &str,
+    label: &str,
     action: Sel,
 ) -> Retained<NSButton> {
-    // SAFETY: Each selector is a one-argument action on the retained menu controller.
-    let b = unsafe {
-        NSButton::buttonWithTitle_target_action(
-            &NSString::from_str(title),
-            Some(target),
-            Some(action),
-            parent.mtm(),
-        )
+    let title = NSString::from_str(label);
+    // SAFETY: All selectors take one sender and the menu controller outlives the panel.
+    let button = unsafe {
+        NSButton::buttonWithTitle_target_action(&title, Some(target), Some(action), parent.mtm())
     };
-    b.setFrame(r);
-    parent.addSubview(&b);
-    b
+    button.setFrame(frame);
+    button.setBordered(false);
+    button.setToolTip(Some(&title));
+    button.setAccessibilityLabel(Some(&title));
+    if let Some(icon) = symbol(image) {
+        button.setImage(Some(&icon));
+        button.setImagePosition(NSCellImagePosition::ImageOnly);
+    }
+    parent.addSubview(&button);
+    button
 }
 
 fn divider(parent: &NSView, y: f64) {
@@ -232,7 +234,7 @@ impl Panel {
         let body = section(d.queue.len()) + section(history.len());
         let visible = body.min(298.);
         let header = if d.busy { 127. } else { 112. };
-        let height = header + visible + 64.;
+        let height = header + visible + 56.;
         let root = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., WIDTH, height));
         label(
             &root,
@@ -245,10 +247,14 @@ impl Panel {
             (292., "gearshape", "Ustawienia", sel!(openSettings:)),
             (332., "ellipsis.circle", "Więcej opcji", sel!(moreActions:)),
         ] {
-            let b = button(&root, target, rect(x, height - 38., 32., 30.), "", action);
-            b.setImage(symbol(name).as_deref());
-            b.setBordered(false);
-            b.setToolTip(Some(&NSString::from_str(tip)));
+            let b = icon_button(
+                &root,
+                target,
+                rect(x, height - 38., 32., 30.),
+                name,
+                tip,
+                action,
+            );
             b.setEnabled(x > 300. || !d.busy);
         }
         icon(&root, rect(18., height - 91., 36., 36.), mark, &tint);
@@ -294,10 +300,10 @@ impl Panel {
             }
         }
         if body > 0. {
-            divider(&root, 64. + visible);
+            divider(&root, 56. + visible);
             let scroll = NSScrollView::initWithFrame(
                 NSScrollView::alloc(mtm),
-                rect(0., 64., WIDTH, visible),
+                rect(0., 56., WIDTH, visible),
             );
             scroll.setDrawsBackground(false);
             scroll.setHasVerticalScroller(body > visible);
@@ -355,37 +361,61 @@ impl Panel {
             };
             list.scrollPoint(NSPoint::new(0., (body - visible - offset).max(0.)));
         }
-        divider(&root, 56.);
-        let suggestions = library.suggestions;
-        let apps = button(
-            &root,
-            target,
-            rect(15., 11., 106., 33.),
-            "Aplikacje",
-            sel!(browseApps:),
-        );
-        apps.setToolTip(Some(&NSString::from_str(&format!(
-            "Katalog · Do przejęcia: {suggestions}"
-        ))));
-        let check = button(
-            &root,
-            target,
-            rect(127., 11., 106., 33.),
-            "Sprawdź",
-            sel!(preview:),
-        );
-        check.setEnabled(!d.busy);
-        let (action, title) = if d.admin {
-            (sel!(openTerminal:), "Autoryzuj…")
-        } else if total == 0 || d.busy {
-            (sel!(openLog:), "Dziennik")
-        } else {
-            (sel!(checkNow:), "Uaktualnij")
+        divider(&root, 48.);
+        let apps_tip = match library.suggestions {
+            0 => "Aplikacje".to_owned(),
+            n => format!("Aplikacje · Do przejęcia: {n}"),
         };
-        let install = button(&root, target, rect(239., 11., 126., 33.), title, action);
-        install.setEnabled(!d.busy || crate::brew::log_path().exists());
-        if !d.busy && total > 0 {
-            install.setKeyEquivalent(ns_string!("\r"));
+        let mut actions = vec![
+            (
+                "square.grid.2x2",
+                apps_tip.as_str(),
+                sel!(browseApps:),
+                true,
+            ),
+            (
+                "arrow.clockwise",
+                "Odśwież listę aktualizacji",
+                sel!(preview:),
+                !d.busy,
+            ),
+            (
+                "doc.text",
+                "Otwórz dziennik",
+                sel!(openLog:),
+                crate::brew::log_path().exists(),
+            ),
+        ];
+        if !d.busy && d.admin {
+            actions.push((
+                "lock.open",
+                "Autoryzuj w Terminalu",
+                sel!(openTerminal:),
+                true,
+            ));
+        } else if !d.busy && total > 0 {
+            actions.push((
+                "arrow.down.circle.fill",
+                "Uaktualnij wszystkie",
+                sel!(checkNow:),
+                true,
+            ));
+        }
+        let spacing = (WIDTH - 36.) / actions.len() as f64;
+        for (i, (image, tip, action, enabled)) in actions.into_iter().enumerate() {
+            let center = 18. + spacing * (i as f64 + 0.5);
+            let button = icon_button(
+                &root,
+                target,
+                rect(center - 22., 6., 44., 36.),
+                image,
+                tip,
+                action,
+            );
+            button.setEnabled(enabled);
+            if i == 3 {
+                button.setContentTintColor(Some(&NSColor::controlAccentColor()));
+            }
         }
         if let Some(old) = self.child.replace(Some(root.clone())) {
             old.removeFromSuperview();

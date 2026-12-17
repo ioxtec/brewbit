@@ -2,6 +2,10 @@
 set -eu
 [ "$3" = / ] || exit 1
 label=local.hoxim.brewbit.installer
+# Installer runs as root. Bind the service to the active desktop account.
+owner=$(/usr/bin/stat -f '%u' /dev/console)
+[ "$owner" -ge 501 ] || exit 1
+/usr/bin/plutil -replace EnvironmentVariables.BREWBIT_OWNER_UID -string "$owner" "/Library/LaunchDaemons/$label.plist"
 if /bin/launchctl print "system/$label" >/dev/null 2>&1; then
     /bin/launchctl bootout "system/$label"
 fi

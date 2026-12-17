@@ -10,6 +10,10 @@ cargo build --release --locked
 mkdir -p "$app/Contents/MacOS"
 cp target/release/brewbit "$app/Contents/MacOS/"
 cp script/Info.plist "$app/Contents/"
+if [[ -n "${BREWBIT_VERSION:-}" ]]; then
+    plutil -replace CFBundleShortVersionString -string "$BREWBIT_VERSION" "$app/Contents/Info.plist"
+    plutil -replace CFBundleVersion -string "${BREWBIT_BUILD:-1}" "$app/Contents/Info.plist"
+fi
 mkdir -p "$app/Contents/Resources"
 cp script/Upgrade.command "$app/Contents/Resources/"
 ./script/package_helper.sh
