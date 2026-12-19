@@ -15,8 +15,8 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSButton, NSMenu, NSMenuItem, NSStatusBar,
-    NSStatusItem,
+    NSApplication, NSApplicationActivationPolicy, NSButton, NSMenu, NSMenuItem,
+    NSSquareStatusItemLength, NSStatusBar, NSStatusItem,
 };
 use objc2_foundation::{MainThreadMarker, NSObject, NSString, NSTimer};
 use std::{
@@ -413,7 +413,7 @@ pub fn run(verify: bool) {
         next: Cell::new(SystemTime::now()),
         previous: RefCell::new(None),
         last_time: RefCell::new(String::new()),
-        status: NSStatusBar::systemStatusBar().statusItemWithLength(-1.0),
+        status: NSStatusBar::systemStatusBar().statusItemWithLength(NSSquareStatusItemLength),
         worker: RefCell::new(None),
         timer: RefCell::new(None),
         verify,

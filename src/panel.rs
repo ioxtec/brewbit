@@ -208,25 +208,19 @@ impl Panel {
         } else {
             ("checkmark.circle.fill", NSColor::systemGreenColor())
         };
-        let count = if d.running {
-            format!(" {done}/{total}")
-        } else if total > 0 && !d.busy {
-            format!(" {total}")
-        } else {
-            String::new()
-        };
+        // Keep the popover anchor fixed as progress and status symbols change.
         if let Some(b) = status.button(mtm) {
+            b.setImagePosition(NSCellImagePosition::ImageOnly);
             b.setImage(symbol(mark).as_deref());
-            b.setTitle(&NSString::from_str(&count));
-            b.setImagePosition(if count.is_empty() {
-                NSCellImagePosition::ImageOnly
+            let progress = if d.running {
+                format!(" · {done} z {total}")
             } else {
-                NSCellImagePosition::ImageLeading
-            });
-            b.setToolTip(Some(&NSString::from_str(&format!(
-                "Brewbit · {} · {}",
-                d.title, d.subtitle
-            ))));
+                String::new()
+            };
+            let description =
+                NSString::from_str(&format!("Brewbit · {}{progress} · {}", d.title, d.subtitle));
+            b.setToolTip(Some(&description));
+            b.setAccessibilityLabel(Some(&description));
         }
 
         let history = &d.history.packages;
@@ -422,6 +416,9 @@ impl Panel {
         }
         self.host.setFrameSize(NSSize::new(WIDTH, height));
         self.host.addSubview(&root);
-        self.popover.setContentSize(NSSize::new(WIDTH, height));
+        let size = NSSize::new(WIDTH, height);
+        if self.popover.contentSize() != size {
+            self.popover.setContentSize(size);
+        }
     }
 }

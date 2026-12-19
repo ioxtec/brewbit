@@ -61,7 +61,8 @@ checking once per minute. At that point it refreshes metadata, checks idle
 time again and upgrades formulae and selected casks separately. The Mac must be awake. Starting
 to use it during installation does not interrupt an upgrade. “Odśwież listę aktualizacji” refreshes the list without installing packages. “Uaktualnij” runs
 the upgrade immediately, bypassing idle and automatic-install preferences.
-The menu bar counter tracks processed packages, including failed attempts.
+The menu bar icon keeps a fixed width. Its tooltip and the open panel show
+the number of processed packages, including failed attempts.
 Each package is processed individually, then Homebrew checks the results.
 The last verified batch stays separate from pending updates across relaunches
 in ~/Library/Application Support/Brewbit/last-updates.json.
