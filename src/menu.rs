@@ -36,6 +36,7 @@ struct Work {
 type Worker = JoinHandle<Work>;
 
 struct State {
+    updater: crate::updater::Updater,
     status: Retained<NSStatusItem>,
     panel: Panel,
     dashboard: RefCell<Dashboard>,
@@ -104,7 +105,7 @@ define_class!(
         #[unsafe(method(openSettings:))]
         fn open_settings(&self, _sender: &AnyObject) {
             self.ivars().panel.close();
-            if settings::show(self.mtm()) { self.start(Trigger::Scheduled); }
+            if settings::show(self.mtm(), &self.ivars().updater) { self.start(Trigger::Scheduled); }
         }
 
         #[unsafe(method(manageInstaller:))]
@@ -125,6 +126,53 @@ define_class!(
             let _ = Command::new("/usr/bin/open").arg(brew::log_path()).status();
         }
 
+        #[unsafe(method(checkBrewbit:))]
+        fn check_brewbit(&self, _sender: &AnyObject) {
+            self.ivars().panel.close();
+            if self.ivars().worker.borrow().is_none() {
+                self.ivars().updater.check();
+            }
+        }
+
+        #[unsafe(method(releaseNotes:))]
+        fn release_notes(&self, _sender: &AnyObject) {
+            let _ = Command::new("/usr/bin/open").arg("https://github.com/ioxtec/brewbit/releases").status();
+        }
+
+        #[unsafe(method(updater:willInstallUpdateOnQuit:immediateInstallationBlock:))]
+        fn on_download(&self, _updater: &AnyObject, _item: &AnyObject, handler: &block2::Block<dyn Fn()>) -> bool {
+            self.ivars().updater.defer(handler, false);
+            self.retry_restart();
+            true
+        }
+
+        #[unsafe(method(updater:shouldPostponeRelaunchForUpdate:untilInvokingBlock:))]
+        fn postpone(&self, _updater: &AnyObject, _item: &AnyObject, handler: &block2::Block<dyn Fn()>) -> bool {
+            let state = self.ivars();
+            if state.worker.borrow().is_none() {
+                state.updater.mark_restarting();
+                false
+            } else {
+                state.updater.defer(handler, true);
+                self.retry_restart();
+                true
+            }
+        }
+
+        #[unsafe(method(updater:didAbortWithError:))]
+        fn aborted(&self, _updater: &AnyObject, _error: &AnyObject) {
+            self.ivars().updater.reset();
+        }
+
+        #[unsafe(method(resumeUpdate:))]
+        fn resume_update(&self, _timer: &NSTimer) {
+            let state = self.ivars();
+            state.updater.resume(state.worker.borrow().is_some());
+            if state.updater.pending() {
+                self.retry_restart();
+            }
+        }
+
         #[unsafe(method(tick:))]
         fn tick(&self, _timer: &NSTimer) {
             self.poll();
@@ -133,6 +181,19 @@ define_class!(
 );
 
 impl Controller {
+    fn retry_restart(&self) {
+        // SAFETY: A one-shot main run loop timer retains its target until it fires.
+        unsafe {
+            NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
+                30.,
+                self,
+                sel!(resumeUpdate:),
+                None,
+                false,
+            );
+        }
+    }
+
     fn browser(&self) -> &Browser {
         self.ivars()
             .browser
@@ -147,7 +208,7 @@ impl Controller {
 
     fn library_job(&self, app: Option<App>) {
         let state = self.ivars();
-        if state.worker.borrow().is_some() {
+        if state.updater.restarting() || state.worker.borrow().is_some() {
             return;
         }
         let title = match &app {
@@ -172,7 +233,7 @@ impl Controller {
 
     fn start(&self, trigger: Trigger) {
         let state = self.ivars();
-        if state.worker.borrow().is_some() {
+        if state.updater.restarting() || state.worker.borrow().is_some() {
             return;
         }
         let prefs = Preferences::load();
@@ -388,6 +449,24 @@ impl Controller {
         {
             add("Dziennik instalacji", Some(sel!(installLog:)), true);
         }
+        let updater = &self.ivars().updater;
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        add(
+            &format!("Brewbit {}", crate::updater::version()),
+            None,
+            false,
+        );
+        add(
+            if updater.pending() {
+                "Zainstaluj i uruchom ponownie…"
+            } else {
+                "Sprawdź aktualizacje Brewbit…"
+            },
+            Some(sel!(checkBrewbit:)),
+            !busy && updater.can_check(),
+        );
+        add("Historia zmian…", Some(sel!(releaseNotes:)), true);
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
         add("Zakończ Brewbit", Some(sel!(terminate:)), !busy);
         menu.popUpMenuPositioningItem_atLocation_inView(
             None,
@@ -402,6 +481,7 @@ pub fn run(verify: bool) {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let obj = Controller::alloc(mtm).set_ivars(State {
+        updater: Default::default(),
         panel: Panel::new(mtm),
         dashboard: RefCell::new(Dashboard {
             history: History::load(),
@@ -429,8 +509,11 @@ pub fn run(verify: bool) {
             button.setAction(Some(sel!(togglePanel:)));
         }
     }
+    let updater = &controller.ivars().updater;
+    let loaded = updater.start(&controller, verify);
     if verify {
-        settings::verify_dialog(mtm);
+        assert!(loaded, "Sparkle failed to load");
+        settings::verify_dialog(mtm, updater);
     }
     controller.start(if verify {
         Trigger::Verify

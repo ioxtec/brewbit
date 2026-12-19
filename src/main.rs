@@ -7,6 +7,7 @@ mod panel;
 mod platform;
 mod progress;
 mod settings;
+mod updater;
 
 fn main() {
     if std::env::args().any(|arg| arg == "--check-helper") {

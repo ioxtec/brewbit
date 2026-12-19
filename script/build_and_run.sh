@@ -6,15 +6,19 @@ if pgrep -x brewbit >/dev/null; then
     echo "Quit Brewbit from its menu before rebuilding to avoid interrupting an upgrade." >&2
     exit 1
 fi
+./script/sparkle.sh
 cargo build --release --locked
 mkdir -p "$app/Contents/MacOS"
 cp target/release/brewbit "$app/Contents/MacOS/"
 cp script/Info.plist "$app/Contents/"
 if [[ -n "${BREWBIT_VERSION:-}" ]]; then
     plutil -replace CFBundleShortVersionString -string "$BREWBIT_VERSION" "$app/Contents/Info.plist"
-    plutil -replace CFBundleVersion -string "${BREWBIT_BUILD:-1}" "$app/Contents/Info.plist"
 fi
-mkdir -p "$app/Contents/Resources"
+build=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+plutil -replace CFBundleVersion -string "$build" "$app/Contents/Info.plist"
+mkdir -p "$app/Contents/Frameworks" "$app/Contents/Resources"
+ditto target/sparkle/Sparkle.framework "$app/Contents/Frameworks/Sparkle.framework"
+cp target/sparkle/LICENSE "$app/Contents/Resources/Sparkle-LICENSE"
 cp script/Upgrade.command "$app/Contents/Resources/"
 ./script/package_helper.sh
 codesign --force --sign - "$app"

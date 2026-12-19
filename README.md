@@ -15,6 +15,20 @@ The app is ad hoc signed. The optional helper packages are unsigned.
 These builds lack Developer ID signing and Apple notarization. Gatekeeper may block
 them. You can also review the source and build locally.
 
+## Updating Brewbit
+
+Install 0.2.0 manually once if upgrading from 0.1.0. Use a stable location
+writable by your account, such as ~/Applications. Sparkle checks GitHub Releases
+every six hours by default, independently of Homebrew. It checks signatures
+on the feed and archive before extraction. No GitHub login is needed.
+The More menu offers manual checks, the installed version and release history.
+Settings controls automatic updates and the ten-minute inactivity requirement.
+
+An automatic restart waits for Brewbit's Homebrew work to finish. Explicit
+installation skips the inactivity check. Sparkle can also install a staged
+update when you quit. macOS may request authorization for protected locations.
+Self-updates do not install or replace the optional system service.
+
 ## Build from source
 
 Install stable Rust (edition 2024) and Apple command line tools.
@@ -131,7 +145,12 @@ command finishes, use “Odśwież listę aktualizacji” or wait for the next s
 ## Releases
 
 A push to main runs formatting checks, tests and Clippy on a standard macOS
-GitHub Actions runner. It publishes the verified ZIP and SHA-256 checksum.
+GitHub Actions runner. It publishes the verified ZIP, SHA-256 checksum and signed appcast.xml together.
+The app bundles Sparkle from a checksum-pinned upstream release. The Actions
+secret SPARKLE_PRIVATE_KEY must match SUPublicEDKey in script/Info.plist.
+Keep the signing key backed up securely. Losing it can require a manual reinstall.
+Sparkle compares CFBundleVersion (commit count on the full main history).
+Keep release history linear and use a full checkout for release builds.
 The Cargo package version is the minimum release version. Each new commit
 released after that increments the patch number unless the manifest specifies
 a higher version. The Git tag and bundle contain the released version.

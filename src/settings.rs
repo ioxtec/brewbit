@@ -1,4 +1,7 @@
-use crate::platform;
+use crate::{
+    platform,
+    updater::{self, Updater},
+};
 use objc2::{MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSButton, NSPopUpButton, NSView,
@@ -56,18 +59,18 @@ struct Dialog {
 }
 
 impl Dialog {
-    fn new(mtm: MainThreadMarker) -> Self {
+    fn new(mtm: MainThreadMarker, updater: &Updater) -> Self {
         let prefs = Preferences::load();
         let alert = NSAlert::new(mtm);
         alert.setMessageText(ns_string!("Ustawienia Brewbit"));
         alert.setInformativeText(ns_string!(
-            "Sprawdzaj aktualizacje przy uruchomieniu, a następnie"
+            "Sprawdzaj pakiety Homebrew przy uruchomieniu, a następnie"
         ));
         let rect = |x, y, w, h| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
-        let view = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., 418., 212.));
+        let view = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., 435., 303.));
         let interval = NSPopUpButton::initWithFrame_pullsDown(
             NSPopUpButton::alloc(mtm),
-            rect(0., 178., 182., 28.),
+            rect(0., 269., 182., 28.),
             false,
         );
         for (index, hours) in HOURS.iter().enumerate() {
@@ -77,6 +80,16 @@ impl Dialog {
             }
         }
         view.addSubview(&interval);
+        let heading = objc2_app_kit::NSTextField::labelWithString(
+            &NSString::from_str(&format!(
+                "Brewbit {} · co 6 godz. · Ostatnio: {}",
+                updater::version(),
+                updater.last_check()
+            )),
+            mtm,
+        );
+        heading.setFrame(rect(0., 78., 400., 20.));
+        view.addSubview(&heading);
         let options = [
             ("Instaluj aktualizacje automatycznie", prefs.automatic),
             (
@@ -95,6 +108,11 @@ impl Dialog {
                 "Otwieraj Terminal, gdy sudo wymaga hasła",
                 prefs.open_terminal,
             ),
+            ("Automatycznie aktualizuj Brewbit", updater.enabled()),
+            (
+                "Restartuj Brewbit po 10 minutach bezczynności",
+                updater::idle_only(),
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -110,7 +128,10 @@ impl Dialog {
             };
             button.setState(isize::from(checked));
             button.sizeToFit();
-            button.setFrameOrigin(NSPoint::new(1., 145. - index as f64 * 33.));
+            button.setFrameOrigin(NSPoint::new(
+                1.,
+                236. - index as f64 * 33. - if index >= 5 { 25. } else { 0. },
+            ));
             view.addSubview(&button);
             button
         })
@@ -136,13 +157,17 @@ impl Dialog {
     }
 }
 
-pub fn show(mtm: MainThreadMarker) -> bool {
-    let dialog = Dialog::new(mtm);
+pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
+    let dialog = Dialog::new(mtm, updater);
     NSApplication::sharedApplication(mtm).activate();
     if dialog.alert.runModal() != NSAlertFirstButtonReturn {
         return false;
     }
     dialog.values().save();
+    updater.configure(
+        dialog.options[5].state() == 1,
+        dialog.options[6].state() == 1,
+    );
     let login = dialog.options[3].state() == 1;
     if !platform::set_login(login) || login != (platform::login_status() == 1) {
         let alert = NSAlert::new(mtm);
@@ -153,8 +178,8 @@ pub fn show(mtm: MainThreadMarker) -> bool {
     true
 }
 
-pub fn verify_dialog(mtm: MainThreadMarker) {
-    assert_eq!(Dialog::new(mtm).values(), Preferences::load());
+pub fn verify_dialog(mtm: MainThreadMarker, updater: &Updater) {
+    assert_eq!(Dialog::new(mtm, updater).values(), Preferences::load());
 }
 pub fn open_terminal(mtm: MainThreadMarker) {
     let launched = std::env::current_exe().and_then(|exe| {

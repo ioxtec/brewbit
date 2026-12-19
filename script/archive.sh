@@ -4,9 +4,9 @@ cd "$(dirname "$0")/.."
 [[ "$(uname -m)" == arm64 ]]
 version=$(python3 script/release.py)
 export MACOSX_DEPLOYMENT_TARGET=14.0
-BREWBIT_VERSION="$version" BREWBIT_BUILD="${GITHUB_RUN_NUMBER:-1}" ./script/build_and_run.sh --build
+BREWBIT_VERSION="$version" ./script/build_and_run.sh --build
 cd dist
-codesign --verify --strict Brewbit.app
+codesign --verify --deep --strict Brewbit.app
 [[ "$(plutil -extract CFBundleShortVersionString raw Brewbit.app/Contents/Info.plist)" == "$version" ]]
 zip="Brewbit-$version-macOS-arm64.zip"
 ditto -c -k --sequesterRsrc --keepParent Brewbit.app "$zip"

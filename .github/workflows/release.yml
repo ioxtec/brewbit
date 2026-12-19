@@ -33,6 +33,10 @@ jobs:
       - name: Build and verify archive
         id: archive
         run: ./script/archive.sh
+      - name: Sign and validate Sparkle update
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: python3 script/appcast.py
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,4 +48,4 @@ jobs:
           fi
           zip="dist/Brewbit-$VERSION-macOS-arm64.zip"
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Brewbit $VERSION" \
-            --notes-file dist/RELEASE_NOTES.md "$zip" "$zip.sha256"
+            --notes-file dist/RELEASE_NOTES.md "$zip" "$zip.sha256" dist/appcast.xml
