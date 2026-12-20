@@ -7,13 +7,15 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBackingStoreType, NSButton, NSColor,
-    NSFont, NSSearchField, NSSegmentedControl, NSTextField, NSWindow, NSWindowStyleMask,
+    NSFont, NSImageView, NSSearchField, NSSegmentedControl, NSTextField, NSWindow,
+    NSWindowStyleMask,
 };
-use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString, ns_string};
+use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString, NSTimer, ns_string};
 use std::cell::{Cell, RefCell};
 
 const ROWS: usize = 6;
 struct Row {
+    image: Retained<NSImageView>,
     name: Retained<NSTextField>,
     desc: Retained<NSTextField>,
     info: Retained<NSTextField>,
@@ -21,6 +23,8 @@ struct Row {
 }
 
 pub struct Browser {
+    icons: RefCell<crate::icons::CatalogIcons>,
+    icon_timer: RefCell<Option<Retained<NSTimer>>>,
     window: Retained<NSWindow>,
     tabs: Retained<NSSegmentedControl>,
     search: Retained<NSSearchField>,
@@ -117,12 +121,14 @@ impl Browser {
         let mut rows = Vec::new();
         for index in 0..ROWS {
             let y = 403. - index as f64 * 70.;
-            let name = label(frame(25., y + 35., 480., 21.), true, 14.);
-            let desc = label(frame(25., y + 16., 485., 18.), false, 12.);
-            let info = label(frame(25., y - 1., 485., 17.), false, 11.);
+            let image = crate::icons::view(&view, frame(21., y + 4., 48., 48.));
+            let name = label(frame(78., y + 35., 423., 21.), true, 14.);
+            let desc = label(frame(78., y + 16., 423., 18.), false, 12.);
+            let info = label(frame(78., y - 1., 423., 17.), false, 11.);
             info.setTextColor(Some(&NSColor::secondaryLabelColor()));
             let action = button("", frame(514., y + 11., 154., 31.), sel!(installApp:));
             rows.push(Row {
+                image,
                 name,
                 desc,
                 info,
@@ -135,6 +141,8 @@ impl Browser {
         let next = button("Dalej  ›", frame(551., 12., 116., 30.), sel!(changePage:));
         next.setTag(1);
         Self {
+            icons: Default::default(),
+            icon_timer: Default::default(),
             window,
             tabs,
             search,
@@ -154,10 +162,10 @@ impl Browser {
         self.tabs
             .setSelectedSegment(if suggestions { 2 } else { 0 });
         self.search.setStringValue(ns_string!(""));
-        self.filter();
         NSApplication::sharedApplication(mtm).activate();
         self.window.makeKeyAndOrderFront(None);
         self.window.makeFirstResponder(Some(&self.search));
+        self.filter();
     }
 
     pub fn filter(&self) {
@@ -252,6 +260,7 @@ impl Browser {
         self.counter.setStringValue(&NSString::from_str(&count));
         for (i, row) in self.rows.iter().enumerate() {
             let id = ids.get(offset + i);
+            row.image.setHidden(id.is_none());
             row.name.setHidden(id.is_none());
             row.desc.setHidden(id.is_none());
             row.info.setHidden(id.is_none());
@@ -276,6 +285,45 @@ impl Browser {
             row.action.setEnabled(
                 !self.busy.get() && matches!(app.status, Status::Available | Status::Adopt),
             );
+        }
+        self.draw_icons(false);
+    }
+
+    pub fn load_icons(&self) {
+        self.draw_icons(true);
+    }
+
+    fn draw_icons(&self, fetch: bool) {
+        if let Some(timer) = self.icon_timer.take() {
+            timer.invalidate();
+        }
+        let mut icons = self.icons.borrow_mut();
+        icons.collect();
+        if !self.window.isVisible() {
+            return;
+        }
+        let lib = self.library.borrow();
+        let online = crate::icons::enabled();
+        let mut waiting = false;
+        for row in &self.rows {
+            if !row.image.isHidden()
+                && let Some(app) = lib.apps.get(row.action.tag() as usize)
+            {
+                waiting |= icons.display(&row.image, app, online, fetch);
+            }
+        }
+        if waiting && let Some(target) = self.search.target() {
+            // Debounce live typing. Poll only while visible rows need artwork.
+            let timer = unsafe {
+                NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
+                    if fetch { 0.15 } else { 0.35 },
+                    &target,
+                    sel!(loadIcons:),
+                    None,
+                    false,
+                )
+            };
+            self.icon_timer.replace(Some(timer));
         }
     }
 }

@@ -67,10 +67,10 @@ impl Dialog {
             "Sprawdzaj pakiety Homebrew przy uruchomieniu, a następnie"
         ));
         let rect = |x, y, w, h| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
-        let view = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., 435., 303.));
+        let view = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., 435., 336.));
         let interval = NSPopUpButton::initWithFrame_pullsDown(
             NSPopUpButton::alloc(mtm),
-            rect(0., 269., 182., 28.),
+            rect(0., 302., 182., 28.),
             false,
         );
         for (index, hours) in HOURS.iter().enumerate() {
@@ -108,6 +108,10 @@ impl Dialog {
                 "Otwieraj Terminal, gdy sudo wymaga hasła",
                 prefs.open_terminal,
             ),
+            (
+                "Pobieraj ikony katalogu z GitHuba (CaskFlow)",
+                crate::icons::enabled(),
+            ),
             ("Automatycznie aktualizuj Brewbit", updater.enabled()),
             (
                 "Restartuj Brewbit po 10 minutach bezczynności",
@@ -130,7 +134,7 @@ impl Dialog {
             button.sizeToFit();
             button.setFrameOrigin(NSPoint::new(
                 1.,
-                236. - index as f64 * 33. - if index >= 5 { 25. } else { 0. },
+                269. - index as f64 * 33. - if index >= 6 { 25. } else { 0. },
             ));
             view.addSubview(&button);
             button
@@ -164,9 +168,13 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
         return false;
     }
     dialog.values().save();
+    NSUserDefaults::standardUserDefaults().setBool_forKey(
+        dialog.options[5].state() != 1,
+        ns_string!("DisableCatalogIcons"),
+    );
     updater.configure(
-        dialog.options[5].state() == 1,
         dialog.options[6].state() == 1,
+        dialog.options[7].state() == 1,
     );
     let login = dialog.options[3].state() == 1;
     if !platform::set_login(login) || login != (platform::login_status() == 1) {

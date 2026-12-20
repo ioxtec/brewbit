@@ -137,7 +137,15 @@ fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Lib
         }
         let name = c.names.first().cloned().unwrap_or_else(|| token.clone());
         let file = c.app().unwrap_or_default().to_lowercase();
-        let mut directory = None;
+        let directory = local
+            .get(&file)
+            .or_else(|| {
+                known
+                    .then(|| local.get(&format!("{}.app", name.to_lowercase())))
+                    .flatten()
+            })
+            .filter(|paths| paths.len() == 1)
+            .map(|paths| paths[0].clone());
         let status = if known {
             Status::Installed
         } else if let Some(paths) = local.get(&file) {
@@ -151,7 +159,6 @@ fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Lib
                 && c.artifact(":installer").is_none()
                 && adoptable(path)
             {
-                directory = Some(path.clone());
                 lib.suggestions += 1;
                 Status::Adopt
             } else {
@@ -320,7 +327,12 @@ mod tests {
             &[dir.path().into()],
         );
         assert_eq!(lib.suggestions, 0);
-        assert_eq!(lib.results("beta", Some(Status::Installed)).len(), 1);
+        let beta = lib.results("beta", Some(Status::Installed));
+        assert_eq!(beta.len(), 1);
+        assert_eq!(
+            lib.apps[beta[0]].local_path,
+            Some(dir.path().join("Sample.app"))
+        );
     }
     #[test]
     fn excludes_store_apps_and_duplicates() {

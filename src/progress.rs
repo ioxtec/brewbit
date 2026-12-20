@@ -189,7 +189,7 @@ impl Dashboard {
             "Wszystko aktualne".into()
         };
         self.subtitle = if s.deferred {
-            "Start po 10 min bezczynności".into()
+            "Instalacja po 10 min bez używania Maca".into()
         } else if s.needs_admin {
             "Dokończ instalację w Terminalu".into()
         } else if s.failed {

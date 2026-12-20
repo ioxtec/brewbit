@@ -1,6 +1,7 @@
 mod brew;
 mod browser;
 mod catalog;
+mod icons;
 mod managed;
 mod menu;
 mod panel;

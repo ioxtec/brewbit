@@ -105,23 +105,24 @@ fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, library: &Library) {
             NSColor::systemGreenColor(),
         ),
     };
-    let kind = if p.is_app() { "app" } else { "terminal" };
-    icon(
-        parent,
-        rect(18., y + 11., 22., 22.),
-        kind,
-        &NSColor::secondaryLabelColor(),
-    );
-    let name = if p.is_app() {
-        library
-            .apps
-            .iter()
-            .find(|app| app.token == p.name)
-            .map(|app| app.name.as_str())
-            .unwrap_or(&p.name)
+    let app = if p.is_app() {
+        library.apps.iter().find(|app| app.token == p.name)
     } else {
-        &p.name
+        None
     };
+    if let Some(image) = app.and_then(crate::icons::local) {
+        let view = crate::icons::view(parent, rect(14., y + 7., 32., 32.));
+        view.setImage(Some(&image));
+    } else {
+        let kind = if p.is_app() { "app" } else { "terminal" };
+        icon(
+            parent,
+            rect(18., y + 11., 22., 22.),
+            kind,
+            &NSColor::secondaryLabelColor(),
+        );
+    }
+    let name = app.map(|a| a.name.as_str()).unwrap_or(&p.name);
     let text = label(parent, rect(51., y + 21., 199., 19.), name, 13., true);
     text.setToolTip(Some(&NSString::from_str(&p.name)));
     label(

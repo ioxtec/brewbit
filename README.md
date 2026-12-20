@@ -47,6 +47,14 @@ System Settings after moving or rebuilding a locally signed copy.
 
 ## Catalog and migration
 
+The update panel and browser use Finder icons for matching local app bundles.
+For visible catalog entries that are available to install, Brewbit requests
+256 px PNG icons from [CaskFlow](https://github.com/alielsokary/CaskFlow)
+on raw.githubusercontent.com. GitHub receives the cask token in the URL.
+The search query and installed app list stay local. Disable online icons in
+Settings to use only local icons and placeholders. Icons are cached in memory.
+
+
 “Szukaj aplikacji…” searches Homebrew casks locally by token and display name.
 “Zainstalowane” is refreshed from `brew list --cask` after a check, on opening the
 browser, after installing, or on demand. New casks enter the update cycle without a

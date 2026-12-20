@@ -76,6 +76,9 @@ define_class!(
         #[unsafe(method(suggestions:))]
         fn suggestions(&self, _sender:&AnyObject) { self.open_browser(true); }
 
+        #[unsafe(method(loadIcons:))]
+        fn load_icons(&self, _timer: &NSTimer) { self.browser().load_icons(); }
+
         #[unsafe(method(filterApps:))]
         fn filter(&self, _sender:&AnyObject) { self.browser().filter(); }
 
