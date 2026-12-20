@@ -47,7 +47,13 @@ System Settings after moving or rebuilding a locally signed copy.
 
 ## Catalog and migration
 
+All three browser tabs scroll continuously. The list reuses seven rows, including
+partially visible entries, and requests artwork only for the visible results.
+Changing the search or tab returns to the top. Refreshing preserves the offset.
+
 The update panel and browser use Finder icons for matching local app bundles.
+Common formulae use bundled project logos (see assets/NOTICE.txt). Other
+command-line packages retain the terminal symbol.
 For visible catalog entries that are available to install, Brewbit requests
 256 px PNG icons from [CaskFlow](https://github.com/alielsokary/CaskFlow)
 on raw.githubusercontent.com. GitHub receives the cask token in the URL.

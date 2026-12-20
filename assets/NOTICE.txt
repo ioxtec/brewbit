@@ -1,0 +1,5 @@
+Brewbit uses project artwork to identify software packages. Names and marks belong to their respective owners.
+
+pipx logo: https://github.com/pypa/pipx/blob/main/logo.svg (see pipx-LICENSE)
+LLVM Wyvern: https://llvm.org/Logo.html
+Devicon project icons: https://github.com/devicons/devicon (see devicon/LICENSE)

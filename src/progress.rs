@@ -74,6 +74,7 @@ impl History {
 
 #[derive(Default)]
 pub struct Dashboard {
+    pub installing: Option<String>,
     pub title: String,
     pub subtitle: String,
     pub queue: Vec<(Package, Stage)>,
@@ -86,6 +87,7 @@ pub struct Dashboard {
 
 impl Dashboard {
     pub fn begin(&mut self, title: &str, checking: bool) {
+        self.installing = None;
         self.title = title.into();
         self.subtitle = if checking {
             "Odświeżam dane Homebrew".into()
@@ -145,6 +147,7 @@ impl Dashboard {
 
     pub fn finish(&mut self, result: &Result<Summary, String>, time: &str) {
         self.running = false;
+        self.installing = None;
         self.busy = false;
         let s = match result {
             Ok(s) => s,

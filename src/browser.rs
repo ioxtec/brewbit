@@ -7,14 +7,27 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBackingStoreType, NSButton, NSColor,
-    NSFont, NSImageView, NSSearchField, NSSegmentedControl, NSTextField, NSWindow,
-    NSWindowStyleMask,
+    NSFont, NSImageView, NSScrollView, NSSearchField, NSSegmentedControl, NSTextField, NSView,
+    NSViewBoundsDidChangeNotification, NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString, NSTimer, ns_string};
+use objc2_foundation::{
+    MainThreadMarker, NSNotificationCenter, NSPoint, NSRect, NSSize, NSString, NSTimer, ns_string,
+};
 use std::cell::{Cell, RefCell};
 
-const ROWS: usize = 6;
+const ROW_HEIGHT: f64 = 70.;
+const VISIBLE: usize = 6;
+const HEIGHT: f64 = ROW_HEIGHT * VISIBLE as f64;
+
+fn visible_range(count: usize, top: f64) -> std::ops::Range<usize> {
+    let top = top.clamp(0., count.saturating_sub(VISIBLE) as f64 * ROW_HEIGHT);
+    let first = (top / ROW_HEIGHT).floor() as usize;
+    let end = ((top + HEIGHT) / ROW_HEIGHT).ceil() as usize;
+    first..end.min(count)
+}
+
 struct Row {
+    container: Retained<NSView>,
     image: Retained<NSImageView>,
     name: Retained<NSTextField>,
     desc: Retained<NSTextField>,
@@ -31,10 +44,12 @@ pub struct Browser {
     message: Retained<NSTextField>,
     counter: Retained<NSTextField>,
     rows: Vec<Row>,
-    previous: Retained<NSButton>,
-    next: Retained<NSButton>,
+    scroll: Retained<NSScrollView>,
+    document: Retained<NSView>,
+    results: RefCell<Vec<usize>>,
+    visible: Cell<(usize, usize)>,
+    resizing: Cell<bool>,
     refresh: Retained<NSButton>,
-    page: Cell<usize>,
     pub library: RefCell<Library>,
     busy: Cell<bool>,
 }
@@ -63,7 +78,7 @@ impl Browser {
         window.setTitle(ns_string!("Brewbit · Aplikacje"));
         window.center();
         let view = window.contentView().unwrap();
-        let label = |rect: NSRect, bold: bool, size: f64| {
+        let label = |parent: &NSView, rect: NSRect, bold: bool, size: f64| {
             let field = NSTextField::labelWithString(ns_string!(""), mtm);
             field.setFrame(rect);
             field.setMaximumNumberOfLines(1);
@@ -73,10 +88,11 @@ impl Browser {
                 NSFont::systemFontOfSize(size)
             };
             field.setFont(Some(&font));
-            view.addSubview(&field);
+            parent.addSubview(&field);
+            field.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingTail);
             field
         };
-        let button = |title: &str, rect: NSRect, action: Sel| {
+        let button = |parent: &NSView, title: &str, rect: NSRect, action: Sel| {
             // SAFETY: Each selector is implemented by the long-lived controller.
             let btn = unsafe {
                 NSButton::buttonWithTitle_target_action(
@@ -87,7 +103,7 @@ impl Browser {
                 )
             };
             btn.setFrame(rect);
-            view.addSubview(&btn);
+            parent.addSubview(&btn);
             btn
         };
         let tabs = NSSegmentedControl::initWithFrame(
@@ -115,19 +131,54 @@ impl Browser {
         }
         view.addSubview(&tabs);
         view.addSubview(&search);
-        let refresh = button("Odśwież", frame(551., 544., 116., 30.), sel!(refreshApps:));
-        let message = label(frame(25., 469., 644., 22.), false, 12.);
+        let refresh = button(
+            &view,
+            "Odśwież",
+            frame(551., 544., 116., 30.),
+            sel!(refreshApps:),
+        );
+        let message = label(&view, frame(25., 469., 644., 22.), false, 12.);
         message.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        let scroll =
+            NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame(0., 44., 686., HEIGHT));
+        scroll.setDrawsBackground(false);
+        scroll.setHasVerticalScroller(true);
+        scroll.setAutohidesScrollers(true);
+        scroll.setVerticalLineScroll(ROW_HEIGHT);
+        let document = NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 668., HEIGHT));
+        scroll.setDocumentView(Some(&document));
+        view.addSubview(&scroll);
+        let clip = scroll.contentView();
+        clip.setPostsBoundsChangedNotifications(true);
+        // SAFETY: The controller owns this browser and receives one notification argument.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                target,
+                sel!(browserScrolled:),
+                Some(NSViewBoundsDidChangeNotification),
+                Some(&clip),
+            );
+        }
         let mut rows = Vec::new();
-        for index in 0..ROWS {
-            let y = 403. - index as f64 * 70.;
-            let image = crate::icons::view(&view, frame(21., y + 4., 48., 48.));
-            let name = label(frame(78., y + 35., 423., 21.), true, 14.);
-            let desc = label(frame(78., y + 16., 423., 18.), false, 12.);
-            let info = label(frame(78., y - 1., 423., 17.), false, 11.);
+        // One extra row covers partial items at both edges during smooth scrolling.
+        for _ in 0..=VISIBLE {
+            let container =
+                NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 668., ROW_HEIGHT));
+            container.setHidden(true);
+            document.addSubview(&container);
+            let image = crate::icons::view(&container, frame(21., 11., 48., 48.));
+            let name = label(&container, frame(78., 42., 423., 21.), true, 14.);
+            let desc = label(&container, frame(78., 23., 423., 18.), false, 12.);
+            let info = label(&container, frame(78., 6., 423., 17.), false, 11.);
             info.setTextColor(Some(&NSColor::secondaryLabelColor()));
-            let action = button("", frame(514., y + 11., 154., 31.), sel!(installApp:));
+            let action = button(
+                &container,
+                "",
+                frame(510., 18., 154., 31.),
+                sel!(installApp:),
+            );
             rows.push(Row {
+                container,
                 image,
                 name,
                 desc,
@@ -135,11 +186,8 @@ impl Browser {
                 action,
             });
         }
-        let counter = label(frame(25., 14., 390., 23.), false, 12.);
-        let previous = button("‹  Wstecz", frame(441., 12., 106., 30.), sel!(changePage:));
-        previous.setTag(-1);
-        let next = button("Dalej  ›", frame(551., 12., 116., 30.), sel!(changePage:));
-        next.setTag(1);
+        let counter = label(&view, frame(25., 11., 630., 23.), false, 12.);
+        counter.setTextColor(Some(&NSColor::secondaryLabelColor()));
         Self {
             icons: Default::default(),
             icon_timer: Default::default(),
@@ -149,10 +197,12 @@ impl Browser {
             rows,
             message,
             counter,
-            previous,
-            next,
+            scroll,
+            document,
             refresh,
-            page: Cell::new(0),
+            results: Default::default(),
+            visible: Cell::new((0, 0)),
+            resizing: Cell::new(false),
             library: RefCell::new(Library::default()),
             busy: Cell::new(true),
         }
@@ -169,16 +219,10 @@ impl Browser {
     }
 
     pub fn filter(&self) {
-        self.page.set(0);
         if !self.busy.get() {
             self.hint();
         }
-        self.draw();
-    }
-
-    pub fn page(&self, delta: isize) {
-        self.page.set(self.page.get().saturating_add_signed(delta));
-        self.draw();
+        self.draw(true);
     }
 
     pub fn select(&self, tag: isize, mtm: MainThreadMarker) -> Option<App> {
@@ -187,6 +231,15 @@ impl Browser {
         }
         let app = self.library.borrow().apps.get(tag as usize)?.clone();
         let alert = NSAlert::new(mtm);
+        if let Some(icon) = self
+            .rows
+            .iter()
+            .find(|row| !row.container.isHidden() && row.action.tag() == tag)
+            .and_then(|row| row.image.image())
+        {
+            // SAFETY: The selected row supplied a non-null NSImage.
+            unsafe { alert.setIcon(Some(&icon)) };
+        }
         let adopt = app.status == Status::Adopt;
         let action = if adopt { "Przejmij" } else { "Zainstaluj" };
         let detail = if adopt {
@@ -222,10 +275,10 @@ impl Browser {
             self.message.setStringValue(&NSString::from_str(message));
         }
         self.message.setToolTip(Some(&self.message.stringValue()));
-        self.draw();
+        self.draw(false);
     }
 
-    fn draw(&self) {
+    fn draw(&self, reset: bool) {
         let lib = self.library.borrow();
         self.tabs.setLabel_forSegment(
             &NSString::from_str(&format!("Zainstalowane ({})", lib.installed)),
@@ -241,31 +294,56 @@ impl Browser {
             _ => None,
         };
         let ids = lib.results(&self.search.stringValue().to_string(), filter);
-        let page = self.page.get().min(ids.len().saturating_sub(1) / ROWS);
-        self.page.set(page);
-        let offset = page * ROWS;
-        self.previous.setEnabled(page > 0);
-        self.next.setEnabled(offset + ROWS < ids.len());
+        let top = if reset { 0. } else { self.top() };
+        let height = ids.len().max(VISIBLE) as f64 * ROW_HEIGHT;
+        self.results.replace(ids);
         self.refresh.setEnabled(!self.busy.get());
+        // AppKit posts bounds notifications synchronously during document resizing.
+        self.resizing.set(true);
+        self.document.setFrameSize(NSSize::new(668., height));
+        self.document
+            .scrollPoint(NSPoint::new(0., (height - HEIGHT - top).max(0.)));
+        self.resizing.set(false);
+        self.render_rows(true);
+    }
+
+    fn top(&self) -> f64 {
+        // An unflipped NSView measures upwards from the bottom.
+        let bounds = self.scroll.contentView().bounds();
+        (self.document.frame().size.height - bounds.origin.y - bounds.size.height).max(0.)
+    }
+
+    pub fn scrolled(&self) {
+        if !self.resizing.get() {
+            self.render_rows(false);
+        }
+    }
+
+    fn render_rows(&self, force: bool) {
+        let ids = self.results.borrow();
+        let range = visible_range(ids.len(), self.top());
+        if self.visible.replace((range.start, range.end)) == (range.start, range.end) && !force {
+            return;
+        }
         let count = if ids.is_empty() {
             "Brak wyników".into()
         } else {
-            format!(
-                "{}–{} z {}",
-                offset + 1,
-                (offset + ROWS).min(ids.len()),
-                ids.len()
-            )
+            format!("{}–{} z {}", range.start + 1, range.end, ids.len())
         };
         self.counter.setStringValue(&NSString::from_str(&count));
+        let lib = self.library.borrow();
+        let height = self.document.frame().size.height;
         for (i, row) in self.rows.iter().enumerate() {
-            let id = ids.get(offset + i);
-            row.image.setHidden(id.is_none());
-            row.name.setHidden(id.is_none());
-            row.desc.setHidden(id.is_none());
-            row.info.setHidden(id.is_none());
-            row.action.setHidden(id.is_none());
-            let Some(&id) = id else { continue };
+            let position = range.start + i;
+            row.container.setHidden(position >= range.end);
+            if position >= range.end {
+                continue;
+            }
+            row.container.setFrameOrigin(NSPoint::new(
+                0.,
+                height - (position + 1) as f64 * ROW_HEIGHT,
+            ));
+            let id = ids[position];
             let app = &lib.apps[id];
             row.name.setStringValue(&NSString::from_str(&app.name));
             row.desc.setStringValue(&NSString::from_str(&app.desc));
@@ -289,6 +367,19 @@ impl Browser {
         self.draw_icons(false);
     }
 
+    pub fn artwork(&self, token: &str, cask: bool) -> Option<Retained<objc2_app_kit::NSImage>> {
+        if !cask {
+            return crate::tool_icons::image(token);
+        }
+        self.library
+            .borrow()
+            .apps
+            .iter()
+            .find(|app| app.token == token)
+            .and_then(crate::icons::local)
+            .or_else(|| self.icons.borrow().cached(token))
+    }
+
     pub fn load_icons(&self) {
         self.draw_icons(true);
     }
@@ -306,7 +397,7 @@ impl Browser {
         let online = crate::icons::enabled();
         let mut waiting = false;
         for row in &self.rows {
-            if !row.image.isHidden()
+            if !row.container.isHidden()
                 && let Some(app) = lib.apps.get(row.action.tag() as usize)
             {
                 waiting |= icons.display(&row.image, app, online, fetch);
@@ -324,6 +415,24 @@ impl Browser {
                 )
             };
             self.icon_timer.replace(Some(timer));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn virtual_rows_cover_partial_scroll_and_bounce() {
+        assert_eq!(visible_range(0, 0.), 0..0);
+        assert_eq!(visible_range(3, 200.), 0..3);
+        assert_eq!(visible_range(52, -80.), 0..6);
+        assert_eq!(visible_range(52, 0.5), 0..7);
+        assert_eq!(visible_range(52, 70.), 1..7);
+        assert_eq!(visible_range(52, 4000.), 46..52);
+        for offset in 0..=7000 {
+            let range = visible_range(100, offset as f64);
+            assert!(range.len() <= VISIBLE + 1 && range.end <= 100);
         }
     }
 }

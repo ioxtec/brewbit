@@ -65,6 +65,10 @@ pub struct CatalogIcons {
 }
 
 impl CatalogIcons {
+    pub fn cached(&self, token: &str) -> Option<Retained<NSImage>> {
+        self.cache.get(token)?.image.clone()
+    }
+
     pub fn collect(&mut self) {
         let finished: Vec<_> = self
             .jobs

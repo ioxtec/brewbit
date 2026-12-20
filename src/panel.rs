@@ -1,6 +1,6 @@
 use crate::{
     brew::Package,
-    catalog::Library,
+    browser::Browser,
     progress::{Dashboard, Stage},
 };
 use objc2::{
@@ -75,7 +75,7 @@ fn divider(parent: &NSView, y: f64) {
     parent.addSubview(&line);
 }
 
-fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, library: &Library) {
+fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, browser: &Browser) {
     let (mark, description, color) = match stage {
         Stage::Waiting => ("circle", "Czeka", NSColor::secondaryLabelColor()),
         Stage::Fetching => (
@@ -105,12 +105,13 @@ fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, library: &Library) {
             NSColor::systemGreenColor(),
         ),
     };
+    let library = browser.library.borrow();
     let app = if p.is_app() {
         library.apps.iter().find(|app| app.token == p.name)
     } else {
         None
     };
-    if let Some(image) = app.and_then(crate::icons::local) {
+    if let Some(image) = browser.artwork(&p.name, p.is_app()) {
         let view = crate::icons::view(parent, rect(14., y + 7., 32., 32.));
         view.setImage(Some(&image));
     } else {
@@ -189,7 +190,7 @@ impl Panel {
         target: &AnyObject,
         status: &NSStatusItem,
         d: &Dashboard,
-        library: &Library,
+        browser: &Browser,
     ) {
         let mtm = self.popover.mtm();
         let (done, total) = d.count();
@@ -252,7 +253,28 @@ impl Panel {
             );
             b.setEnabled(x > 300. || !d.busy);
         }
-        icon(&root, rect(18., height - 91., 36., 36.), mark, &tint);
+        let current = d
+            .installing
+            .as_deref()
+            .map(|token| (token, true))
+            .or_else(|| {
+                d.queue
+                    .iter()
+                    .find(|(_, stage)| {
+                        d.running
+                            && matches!(
+                                stage,
+                                Stage::Fetching | Stage::Installing | Stage::Upgrading
+                            )
+                    })
+                    .map(|(p, _)| (p.name.as_str(), p.is_app()))
+            });
+        if let Some(image) = current.and_then(|(token, cask)| browser.artwork(token, cask)) {
+            let view = crate::icons::view(&root, rect(15., height - 94., 42., 42.));
+            view.setImage(Some(&image));
+        } else {
+            icon(&root, rect(18., height - 91., 36., 36.), mark, &tint);
+        }
         label(
             &root,
             rect(66., height - 74., 288., 25.),
@@ -317,7 +339,7 @@ impl Panel {
                 label(&list, rect(18., y, 337., 21.), heading, 13., true);
                 for (p, s) in &d.queue {
                     y -= 46.;
-                    row(&list, y, p, *s, library);
+                    row(&list, y, p, *s, browser);
                 }
             }
             if !history.is_empty() {
@@ -334,7 +356,7 @@ impl Panel {
                 time.setAlignment(NSTextAlignment::Right);
                 for p in history {
                     y -= 46.;
-                    row(&list, y, p, Stage::Updated, library);
+                    row(&list, y, p, Stage::Updated, browser);
                 }
             }
             scroll.setDocumentView(Some(&list));
@@ -357,7 +379,7 @@ impl Panel {
             list.scrollPoint(NSPoint::new(0., (body - visible - offset).max(0.)));
         }
         divider(&root, 48.);
-        let apps_tip = match library.suggestions {
+        let apps_tip = match browser.library.borrow().suggestions {
             0 => "Aplikacje".to_owned(),
             n => format!("Aplikacje · Do przejęcia: {n}"),
         };

@@ -82,8 +82,12 @@ define_class!(
         #[unsafe(method(filterApps:))]
         fn filter(&self, _sender:&AnyObject) { self.browser().filter(); }
 
-        #[unsafe(method(changePage:))]
-        fn page(&self, sender:&NSButton) { self.browser().page(sender.tag()); }
+        #[unsafe(method(browserScrolled:))]
+        fn browser_scrolled(&self, _notification: &AnyObject) {
+            if let Some(browser) = self.ivars().browser.get() {
+                browser.scrolled();
+            }
+        }
 
         #[unsafe(method(installApp:))]
         fn install(&self, sender:&NSButton) {
@@ -219,7 +223,11 @@ impl Controller {
             None => "Odświeżam katalog…".into(),
         };
         self.browser().update(true, &title);
-        state.dashboard.borrow_mut().begin(&title, false);
+        {
+            let mut dashboard = state.dashboard.borrow_mut();
+            dashboard.begin(&title, false);
+            dashboard.installing = app.as_ref().map(|a| a.token.clone());
+        }
         self.draw();
         state.worker.replace(Some(thread::spawn(move || {
             let message = app
@@ -262,12 +270,8 @@ impl Controller {
 
     fn draw(&self) {
         let s = self.ivars();
-        s.panel.render(
-            self,
-            &s.status,
-            &s.dashboard.borrow(),
-            &self.browser().library.borrow(),
-        );
+        s.panel
+            .render(self, &s.status, &s.dashboard.borrow(), self.browser());
     }
 
     fn receive(&self) {

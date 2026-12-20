@@ -8,6 +8,7 @@ mod panel;
 mod platform;
 mod progress;
 mod settings;
+mod tool_icons;
 mod updater;
 
 fn main() {
