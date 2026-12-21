@@ -174,3 +174,12 @@ a higher version. The Git tag and bundle contain the released version.
 Add a matching `## X.Y.Z` section to CHANGELOG.md for curated notes.
 Otherwise the workflow lists commit subjects since the previous release.
 Run `./script/archive.sh` on Apple Silicon to build a local preview.
+
+## Local macOS installer
+
+Run `./script/installer.sh` after building the release bundle, or supply an
+explicit path to the verified app and an output directory. The script creates
+an unsigned, script-free package for /Applications and a SHA-256 checksum.
+It expands the package and checks its contents against the source before
+exporting it. Sparkle continues to use the signed ZIP. A local package does
+not confer Developer ID trust or notarization.
