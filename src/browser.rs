@@ -6,12 +6,14 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBackingStoreType, NSButton, NSColor,
-    NSFont, NSImageView, NSScrollView, NSSearchField, NSSegmentedControl, NSTextField, NSView,
-    NSViewBoundsDidChangeNotification, NSWindow, NSWindowStyleMask,
+    NSAccessibility, NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBackingStoreType,
+    NSButton, NSColor, NSFont, NSImageView, NSScrollView, NSSearchField, NSSegmentedControl,
+    NSTextField, NSView, NSViewBoundsDidChangeNotification, NSWindow, NSWindowStyleMask,
+    NSWorkspace,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSNotificationCenter, NSPoint, NSRect, NSSize, NSString, NSTimer, ns_string,
+    MainThreadMarker, NSNotificationCenter, NSPoint, NSRect, NSSize, NSString, NSTimer, NSURL,
+    ns_string,
 };
 use std::cell::{Cell, RefCell};
 
@@ -26,12 +28,34 @@ fn visible_range(count: usize, top: f64) -> std::ops::Range<usize> {
     first..end.min(count)
 }
 
+fn homepage(value: &str) -> Option<Retained<NSURL>> {
+    let url = NSURL::URLWithString(&NSString::from_str(value))?;
+    let scheme = url.scheme()?.to_string().to_ascii_lowercase();
+    (matches!(scheme.as_str(), "https" | "http")
+        && !url.host()?.is_empty()
+        && url.user().is_none()
+        && url.password().is_none())
+    .then_some(url)
+}
+
+fn bundle(path: &std::path::Path) -> Option<Retained<NSURL>> {
+    if !path.is_absolute()
+        || path.extension()? != "app"
+        || !path.join("Contents/Info.plist").is_file()
+    {
+        return None;
+    }
+    Some(NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?)))
+}
+
 struct Row {
     container: Retained<NSView>,
     image: Retained<NSImageView>,
     name: Retained<NSTextField>,
     desc: Retained<NSTextField>,
     info: Retained<NSTextField>,
+    home: Retained<NSButton>,
+    launch: Retained<NSButton>,
     action: Retained<NSButton>,
 }
 
@@ -167,14 +191,30 @@ impl Browser {
             container.setHidden(true);
             document.addSubview(&container);
             let image = crate::icons::view(&container, frame(21., 11., 48., 48.));
-            let name = label(&container, frame(78., 42., 423., 21.), true, 14.);
-            let desc = label(&container, frame(78., 23., 423., 18.), false, 12.);
-            let info = label(&container, frame(78., 6., 423., 17.), false, 11.);
+            let name = label(&container, frame(78., 42., 378., 21.), true, 14.);
+            let desc = label(&container, frame(78., 23., 378., 18.), false, 12.);
+            let info = label(&container, frame(78., 6., 378., 17.), false, 11.);
             info.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            let home = crate::icons::icon_button(
+                &container,
+                target,
+                frame(461., 20., 30., 30.),
+                "house",
+                "Strona internetowa",
+                sel!(visitWebsite:),
+            );
+            let launch = crate::icons::icon_button(
+                &container,
+                target,
+                frame(495., 20., 30., 30.),
+                "play.circle",
+                "Otwórz aplikację",
+                sel!(launchApp:),
+            );
             let action = button(
                 &container,
                 "",
-                frame(510., 18., 154., 31.),
+                frame(529., 18., 135., 31.),
                 sel!(installApp:),
             );
             rows.push(Row {
@@ -183,6 +223,8 @@ impl Browser {
                 name,
                 desc,
                 info,
+                home,
+                launch,
                 action,
             });
         }
@@ -223,6 +265,35 @@ impl Browser {
             self.hint();
         }
         self.draw(true);
+    }
+
+    pub fn visit_website(&self, tag: isize) {
+        let url = self
+            .library
+            .borrow()
+            .apps
+            .get(tag as usize)
+            .and_then(|app| homepage(&app.homepage));
+        self.open(url, "Nie udało się otworzyć strony internetowej.");
+    }
+
+    pub fn launch(&self, tag: isize) {
+        let url = self
+            .library
+            .borrow()
+            .apps
+            .get(tag as usize)
+            .and_then(|app| app.local_path.as_deref())
+            .and_then(bundle);
+        self.open(url, "Nie udało się otworzyć aplikacji. Odśwież katalog.");
+    }
+
+    fn open(&self, url: Option<Retained<NSURL>>, error: &str) {
+        if !url.is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url)) {
+            let text = NSString::from_str(error);
+            self.message.setStringValue(&text);
+            self.message.setToolTip(Some(&text));
+        }
     }
 
     pub fn select(&self, tag: isize, mtm: MainThreadMarker) -> Option<App> {
@@ -353,6 +424,21 @@ impl Browser {
                 app.token, app.version, app.homepage
             )));
             row.info.setToolTip(Some(&row.info.stringValue()));
+            let site = homepage(&app.homepage);
+            row.home.setHidden(site.is_none());
+            row.home.setTag(id as isize);
+            row.home
+                .setToolTip(Some(&NSString::from_str(&app.homepage)));
+            row.home
+                .setAccessibilityLabel(Some(&NSString::from_str(&format!(
+                    "Strona internetowa · {}",
+                    app.name
+                ))));
+            row.launch.setHidden(app.local_path.is_none());
+            row.launch.setTag(id as isize);
+            let launch = NSString::from_str(&format!("Otwórz {}", app.name));
+            row.launch.setToolTip(Some(&launch));
+            row.launch.setAccessibilityLabel(Some(&launch));
             row.action.setTag(id as isize);
             row.action.setTitle(&NSString::from_str(match app.status {
                 Status::Available => "Zainstaluj…",
@@ -422,6 +508,33 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_open_web_links() {
+        assert!(homepage("https://example.org/product?lang=pl").is_some());
+        assert!(homepage("http://example.org").is_some());
+        for url in [
+            "",
+            "file:///tmp/test",
+            "mailto:test@example.org",
+            "https:///page",
+            "https://user@example.com",
+            "example.org",
+        ] {
+            assert!(homepage(url).is_none(), "{url}");
+        }
+    }
+
+    #[test]
+    fn launch_requires_a_local_app_bundle() {
+        let root = tempfile::tempdir().unwrap();
+        let app = root.path().join("Example.app");
+        assert!(bundle(&app).is_none());
+        std::fs::create_dir_all(app.join("Contents")).unwrap();
+        std::fs::write(app.join("Contents/Info.plist"), "test").unwrap();
+        assert!(bundle(&app).unwrap().isFileURL());
+        assert!(bundle(root.path()).is_none());
+    }
+
     #[test]
     fn virtual_rows_cover_partial_scroll_and_bounce() {
         assert_eq!(visible_range(0, 0.), 0..0);

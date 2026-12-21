@@ -1,8 +1,15 @@
 //! Finder icons for local bundles and a small in-memory cache for catalog artwork.
 use crate::catalog::{App, Status};
 use brewbit_installer::catalog::token_ok;
-use objc2::{AnyThread, MainThreadOnly, rc::Retained};
-use objc2_app_kit::{NSColor, NSImage, NSImageScaling, NSImageView, NSView, NSWorkspace};
+use objc2::{
+    AnyThread, MainThreadOnly,
+    rc::Retained,
+    runtime::{AnyObject, Sel},
+};
+use objc2_app_kit::{
+    NSAccessibility, NSButton, NSCellImagePosition, NSColor, NSImage, NSImageScaling, NSImageView,
+    NSView, NSWorkspace,
+};
 use objc2_foundation::{NSData, NSRect, NSString, NSUserDefaults, ns_string};
 use std::{
     collections::HashMap,
@@ -145,6 +152,34 @@ impl CatalogIcons {
         }
         true
     }
+}
+
+pub fn icon_button(
+    parent: &NSView,
+    target: &AnyObject,
+    frame: NSRect,
+    image: &str,
+    label: &str,
+    action: Sel,
+) -> Retained<NSButton> {
+    let title = NSString::from_str(label);
+    // SAFETY: All selectors take one sender and the menu controller outlives the panel.
+    let button = unsafe {
+        NSButton::buttonWithTitle_target_action(&title, Some(target), Some(action), parent.mtm())
+    };
+    button.setFrame(frame);
+    button.setBordered(false);
+    button.setToolTip(Some(&title));
+    button.setAccessibilityLabel(Some(&title));
+    if let Some(icon) = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+        &NSString::from_str(image),
+        None,
+    ) {
+        button.setImage(Some(&icon));
+        button.setImagePosition(NSCellImagePosition::ImageOnly);
+    }
+    parent.addSubview(&button);
+    button
 }
 
 #[cfg(test)]

@@ -50,6 +50,9 @@ System Settings after moving or rebuilding a locally signed copy.
 All three browser tabs scroll continuously. The list reuses seven rows, including
 partially visible entries, and requests artwork only for the visible results.
 Changing the search or tab returns to the top. Refreshing preserves the offset.
+The house icon opens the catalog website in the default browser. The play
+icon opens the matching local app. Each shortcut appears only when its
+destination is available.
 
 The update panel and browser use Finder icons for matching local app bundles.
 Common formulae use bundled project logos (see assets/NOTICE.txt). Other
@@ -87,7 +90,7 @@ Pinned packages remain pinned. Disabled packages cannot be upgraded.
 If updates are available, Brewbit waits for ten minutes without session input,
 checking once per minute. At that point it refreshes metadata, checks idle
 time again and upgrades formulae and selected casks separately. The Mac must be awake. Starting
-to use it during installation does not interrupt an upgrade. “Odśwież listę aktualizacji” refreshes the list without installing packages. “Uaktualnij” runs
+to use it during installation does not interrupt an upgrade. “Odśwież listę aktualizacji” refreshes the list without installing packages. “Uaktualnij teraz” runs
 the upgrade immediately, bypassing idle and automatic-install preferences.
 The menu bar icon keeps a fixed width. Its tooltip and the open panel show
 the number of processed packages, including failed attempts.

@@ -89,6 +89,12 @@ define_class!(
             }
         }
 
+        #[unsafe(method(visitWebsite:))]
+        fn visit_website(&self, sender: &NSButton) { self.browser().visit_website(sender.tag()); }
+
+        #[unsafe(method(launchApp:))]
+        fn launch_app(&self, sender: &NSButton) { self.browser().launch(sender.tag()); }
+
         #[unsafe(method(installApp:))]
         fn install(&self, sender:&NSButton) {
             if let Some(app)=self.browser().select(sender.tag(),self.mtm()){

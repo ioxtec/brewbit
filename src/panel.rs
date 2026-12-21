@@ -1,18 +1,17 @@
 use crate::{
     brew::Package,
     browser::Browser,
+    icons::icon_button,
     progress::{Dashboard, Stage},
 };
-use objc2::{
-    MainThreadOnly,
-    rc::Retained,
-    runtime::{AnyObject, Sel},
-    sel,
-};
+use objc2::{MainThreadOnly, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSRectEdge, NSSize, NSString};
 
-const WIDTH: f64 = 380.;
+const WIDTH: f64 = 344.;
+const ROW: f64 = 37.;
+const SECTION: f64 = 25.;
+const FOOTER: f64 = 41.;
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
@@ -44,33 +43,8 @@ fn icon(parent: &NSView, r: NSRect, name: &str, color: &NSColor) {
     parent.addSubview(&view);
 }
 
-fn icon_button(
-    parent: &NSView,
-    target: &AnyObject,
-    frame: NSRect,
-    image: &str,
-    label: &str,
-    action: Sel,
-) -> Retained<NSButton> {
-    let title = NSString::from_str(label);
-    // SAFETY: All selectors take one sender and the menu controller outlives the panel.
-    let button = unsafe {
-        NSButton::buttonWithTitle_target_action(&title, Some(target), Some(action), parent.mtm())
-    };
-    button.setFrame(frame);
-    button.setBordered(false);
-    button.setToolTip(Some(&title));
-    button.setAccessibilityLabel(Some(&title));
-    if let Some(icon) = symbol(image) {
-        button.setImage(Some(&icon));
-        button.setImagePosition(NSCellImagePosition::ImageOnly);
-    }
-    parent.addSubview(&button);
-    button
-}
-
 fn divider(parent: &NSView, y: f64) {
-    let line = NSBox::initWithFrame(NSBox::alloc(parent.mtm()), rect(18., y, WIDTH - 36., 1.));
+    let line = NSBox::initWithFrame(NSBox::alloc(parent.mtm()), rect(13., y, WIDTH - 26., 1.));
     line.setBoxType(NSBoxType::Separator);
     parent.addSubview(&line);
 }
@@ -112,32 +86,32 @@ fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, browser: &Browser) {
         None
     };
     if let Some(image) = browser.artwork(&p.name, p.is_app()) {
-        let view = crate::icons::view(parent, rect(14., y + 7., 32., 32.));
+        let view = crate::icons::view(parent, rect(11., y + 5., 27., 27.));
         view.setImage(Some(&image));
     } else {
         let kind = if p.is_app() { "app" } else { "terminal" };
         icon(
             parent,
-            rect(18., y + 11., 22., 22.),
+            rect(14., y + 8., 21., 21.),
             kind,
             &NSColor::secondaryLabelColor(),
         );
     }
     let name = app.map(|a| a.name.as_str()).unwrap_or(&p.name);
-    let text = label(parent, rect(51., y + 21., 199., 19.), name, 13., true);
+    let text = label(parent, rect(42., y + 17., 181., 17.), name, 12., true);
     text.setToolTip(Some(&NSString::from_str(&p.name)));
     label(
         parent,
-        rect(51., y + 3., 285., 17.),
+        rect(42., y + 1., 258., 16.),
         &p.versions(),
-        12.,
+        11.,
         false,
     )
     .setTextColor(Some(&NSColor::secondaryLabelColor()));
     if stage != Stage::Updated {
         let state = label(
             parent,
-            rect(252., y + 21., 82., 18.),
+            rect(222., y + 17., 82., 17.),
             description,
             11.,
             true,
@@ -145,7 +119,7 @@ fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, browser: &Browser) {
         state.setAlignment(NSTextAlignment::Right);
         state.setTextColor(Some(&color));
     }
-    icon(parent, rect(343., y + 16., 16., 16.), mark, &color);
+    icon(parent, rect(310., y + 11., 15., 15.), mark, &color);
 }
 
 pub struct Panel {
@@ -226,32 +200,37 @@ impl Panel {
         }
 
         let history = &d.history.packages;
-        let section = |n: usize| if n == 0 { 0. } else { 34. + 46. * n as f64 };
+        let section = |n: usize| if n == 0 { 0. } else { SECTION + ROW * n as f64 };
         let body = section(d.queue.len()) + section(history.len());
-        let visible = body.min(298.);
-        let header = if d.busy { 127. } else { 112. };
-        let height = header + visible + 56.;
+        let visible = body.min(SECTION + 6. * ROW);
+        let header = if d.busy { 96. } else { 81. };
+        let height = header + visible + FOOTER;
         let root = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., WIDTH, height));
         label(
             &root,
-            rect(18., height - 34., 140., 23.),
+            rect(13., height - 27., 140., 20.),
             "Brewbit",
-            16.,
+            14.,
             true,
         );
         for (x, name, tip, action) in [
-            (292., "gearshape", "Ustawienia", sel!(openSettings:)),
-            (332., "ellipsis.circle", "Więcej opcji", sel!(moreActions:)),
+            (WIDTH - 70., "gearshape", "Ustawienia", sel!(openSettings:)),
+            (
+                WIDTH - 38.,
+                "ellipsis.circle",
+                "Więcej opcji",
+                sel!(moreActions:),
+            ),
         ] {
             let b = icon_button(
                 &root,
                 target,
-                rect(x, height - 38., 32., 30.),
+                rect(x, height - 31., 28., 26.),
                 name,
                 tip,
                 action,
             );
-            b.setEnabled(x > 300. || !d.busy);
+            b.setEnabled(action == sel!(moreActions:) || !d.busy);
         }
         let current = d
             .installing
@@ -270,21 +249,21 @@ impl Panel {
                     .map(|(p, _)| (p.name.as_str(), p.is_app()))
             });
         if let Some(image) = current.and_then(|(token, cask)| browser.artwork(token, cask)) {
-            let view = crate::icons::view(&root, rect(15., height - 94., 42., 42.));
+            let view = crate::icons::view(&root, rect(11., height - 71., 34., 34.));
             view.setImage(Some(&image));
         } else {
-            icon(&root, rect(18., height - 91., 36., 36.), mark, &tint);
+            icon(&root, rect(13., height - 69., 30., 30.), mark, &tint);
         }
         label(
             &root,
-            rect(66., height - 74., 288., 25.),
+            rect(51., height - 55., if d.running { 191. } else { 280. }, 21.),
             &d.title,
-            17.,
+            15.,
             true,
         );
         label(
             &root,
-            rect(66., height - 94., 290., 20.),
+            rect(51., height - 73., 280., 18.),
             &d.subtitle,
             12.,
             false,
@@ -293,7 +272,7 @@ impl Panel {
         if d.busy {
             let progress = NSProgressIndicator::initWithFrame(
                 NSProgressIndicator::alloc(mtm),
-                rect(18., height - 116., 344., 12.),
+                rect(14., height - 89., WIDTH - 28., 11.),
             );
             progress.setIndeterminate(!d.running);
             progress.setDisplayedWhenStopped(true);
@@ -302,7 +281,7 @@ impl Panel {
                 progress.setDoubleValue(done as f64);
                 let meter = label(
                     &root,
-                    rect(272., height - 72., 88., 20.),
+                    rect(244., height - 55., 85., 19.),
                     &format!("{done} z {total}"),
                     13.,
                     true,
@@ -317,10 +296,10 @@ impl Panel {
             }
         }
         if body > 0. {
-            divider(&root, 56. + visible);
+            divider(&root, FOOTER + visible);
             let scroll = NSScrollView::initWithFrame(
                 NSScrollView::alloc(mtm),
-                rect(0., 56., WIDTH, visible),
+                rect(0., FOOTER, WIDTH, visible),
             );
             scroll.setDrawsBackground(false);
             scroll.setHasVerticalScroller(body > visible);
@@ -328,7 +307,7 @@ impl Panel {
             let list = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., WIDTH - 16., body));
             let mut y = body;
             if !d.queue.is_empty() {
-                y -= 34.;
+                y -= SECTION;
                 let heading = if d.running {
                     "Kolejka aktualizacji"
                 } else if total == 0 {
@@ -336,26 +315,26 @@ impl Panel {
                 } else {
                     "Dostępne aktualizacje"
                 };
-                label(&list, rect(18., y, 337., 21.), heading, 13., true);
+                label(&list, rect(13., y, 302., 18.), heading, 12., true);
                 for (p, s) in &d.queue {
-                    y -= 46.;
+                    y -= ROW;
                     row(&list, y, p, *s, browser);
                 }
             }
             if !history.is_empty() {
-                y -= 34.;
+                y -= SECTION;
                 label(
                     &list,
-                    rect(18., y, 210., 21.),
+                    rect(13., y, 193., 18.),
                     "Ostatnio zaktualizowane",
-                    13.,
+                    12.,
                     true,
                 );
-                let time = label(&list, rect(219., y, 140., 20.), &d.history.date, 11., false);
+                let time = label(&list, rect(205., y, 120., 18.), &d.history.date, 11., false);
                 time.setTextColor(Some(&NSColor::secondaryLabelColor()));
                 time.setAlignment(NSTextAlignment::Right);
                 for p in history {
-                    y -= 46.;
+                    y -= ROW;
                     row(&list, y, p, Stage::Updated, browser);
                 }
             }
@@ -372,13 +351,13 @@ impl Panel {
                 })
                 .unwrap_or(0);
             let offset = if active > 4 {
-                (active - 3) as f64 * 46.
+                (active - 3) as f64 * ROW
             } else {
                 0.
             };
             list.scrollPoint(NSPoint::new(0., (body - visible - offset).max(0.)));
         }
-        divider(&root, 48.);
+        divider(&root, FOOTER - 4.);
         let apps_tip = match browser.library.borrow().suggestions {
             0 => "Aplikacje".to_owned(),
             n => format!("Aplikacje · Do przejęcia: {n}"),
@@ -410,21 +389,32 @@ impl Panel {
                 sel!(openTerminal:),
                 true,
             ));
-        } else if !d.busy && total > 0 {
-            actions.push((
-                "arrow.down.circle.fill",
-                "Uaktualnij wszystkie",
-                sel!(checkNow:),
-                true,
-            ));
         }
-        let spacing = (WIDTH - 36.) / actions.len() as f64;
+        let mut available = WIDTH - 36.;
+        if !d.busy && !d.admin && total > 0 {
+            // SAFETY: checkNow: accepts the sender and reuses the manual upgrade path.
+            let now = unsafe {
+                NSButton::buttonWithTitle_target_action(
+                    objc2_foundation::ns_string!("Uaktualnij teraz"),
+                    Some(target),
+                    Some(sel!(checkNow:)),
+                    mtm,
+                )
+            };
+            now.setFrame(rect(WIDTH - 154., 3., 145., 30.));
+            now.setToolTip(Some(objc2_foundation::ns_string!(
+                "Pobierz i zainstaluj dostępne aktualizacje bez czekania na bezczynność"
+            )));
+            root.addSubview(&now);
+            available -= 142.;
+        }
+        let spacing = available / actions.len() as f64;
         for (i, (image, tip, action, enabled)) in actions.into_iter().enumerate() {
             let center = 18. + spacing * (i as f64 + 0.5);
             let button = icon_button(
                 &root,
                 target,
-                rect(center - 22., 6., 44., 36.),
+                rect(center - 21., 2., 42., 32.),
                 image,
                 tip,
                 action,
