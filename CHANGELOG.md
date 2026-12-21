@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Use the compact menu bar panel to install pending updates immediately or wait until the Mac is idle.
+- Scroll through the catalog, installed apps and migration suggestions without paging.
+- Open an application's website or launch its installed copy directly from search results.
+- Show Finder icons and tool logos in the menu. Online catalog icons can be disabled in Settings.
+
 ## 0.2.0
 
 - Keep the menu bar icon stationary during upgrades. Progress stays in the panel and tooltip.
