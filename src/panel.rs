@@ -4,9 +4,9 @@ use crate::{
     icons::icon_button,
     progress::{Dashboard, Stage},
 };
-use objc2::{MainThreadOnly, rc::Retained, runtime::AnyObject, sel};
+use objc2::{AnyThread, MainThreadOnly, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::*;
-use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSRectEdge, NSSize, NSString};
+use objc2_foundation::{MainThreadMarker, NSData, NSPoint, NSRect, NSRectEdge, NSSize, NSString};
 
 const WIDTH: f64 = 344.;
 const ROW: f64 = 37.;
@@ -122,7 +122,16 @@ fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, browser: &Browser) {
     icon(parent, rect(310., y + 11., 15., 15.), mark, &color);
 }
 
+fn menu_cup() -> Option<Retained<NSImage>> {
+    let svg = NSData::with_bytes(include_bytes!("../assets/BrewbitTemplate.svg"));
+    let image = NSImage::initWithData(NSImage::alloc(), &svg)?;
+    image.setTemplate(true);
+    image.setSize(NSSize::new(18., 18.));
+    Some(image)
+}
+
 pub struct Panel {
+    mug: Option<Retained<NSImage>>,
     popover: Retained<NSPopover>,
     host: Retained<NSView>,
     child: std::cell::RefCell<Option<Retained<NSView>>>,
@@ -137,6 +146,7 @@ impl Panel {
         popover.setBehavior(NSPopoverBehavior::Transient);
         popover.setContentViewController(Some(&controller));
         Self {
+            mug: menu_cup(),
             popover,
             host,
             child: Default::default(),
@@ -187,7 +197,12 @@ impl Panel {
         // Keep the popover anchor fixed as progress and status symbols change.
         if let Some(b) = status.button(mtm) {
             b.setImagePosition(NSCellImagePosition::ImageOnly);
-            b.setImage(symbol(mark).as_deref());
+            let image = if !d.busy && !d.admin && !d.error && total == 0 && d.queue.is_empty() {
+                self.mug.clone().or_else(|| symbol(mark))
+            } else {
+                symbol(mark)
+            };
+            b.setImage(image.as_deref());
             let progress = if d.running {
                 format!(" · {done} z {total}")
             } else {

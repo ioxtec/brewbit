@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- Recognize Brewbit by its new amber coffee cup icon.
+- Look for the matching monochrome cup in the menu bar when everything is up to date. Update, lock and warning symbols still show when needed.
+
 ## 0.2.2
 
 - Find the “Uaktualnij teraz” button and its download icon next to the pending update count.
