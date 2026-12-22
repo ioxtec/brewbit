@@ -1,3 +1,4 @@
+use crate::i18n as tr;
 use crate::{
     brew::Package,
     browser::Browser,
@@ -51,31 +52,31 @@ fn divider(parent: &NSView, y: f64) {
 
 fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, browser: &Browser) {
     let (mark, description, color) = match stage {
-        Stage::Waiting => ("circle", "Czeka", NSColor::secondaryLabelColor()),
+        Stage::Waiting => ("circle", tr::waiting(), NSColor::secondaryLabelColor()),
         Stage::Fetching => (
             "arrow.down.circle.fill",
-            "Pobieranie",
+            tr::download(),
             NSColor::systemBlueColor(),
         ),
         Stage::Upgrading | Stage::Installing => (
             "arrow.triangle.2.circlepath",
-            "W toku",
+            tr::in_progress(),
             NSColor::systemBlueColor(),
         ),
         Stage::Processed => (
             "checkmark.circle",
-            "Weryfikacja",
+            tr::verify(),
             NSColor::secondaryLabelColor(),
         ),
         Stage::Failed => (
             "exclamationmark.triangle.fill",
-            "Błąd",
+            tr::error(),
             NSColor::systemOrangeColor(),
         ),
-        Stage::Pinned => ("pin.fill", "Blokada", NSColor::secondaryLabelColor()),
+        Stage::Pinned => ("pin.fill", tr::pinned(), NSColor::secondaryLabelColor()),
         Stage::Updated => (
             "checkmark.circle.fill",
-            "Gotowe",
+            tr::done(),
             NSColor::systemGreenColor(),
         ),
     };
@@ -204,7 +205,7 @@ impl Panel {
             };
             b.setImage(image.as_deref());
             let progress = if d.running {
-                format!(" · {done} z {total}")
+                tr::progress_hint(done, total)
             } else {
                 String::new()
             };
@@ -236,11 +237,16 @@ impl Panel {
             true,
         );
         for (x, name, tip, action) in [
-            (WIDTH - 70., "gearshape", "Ustawienia", sel!(openSettings:)),
+            (
+                WIDTH - 70.,
+                "gearshape",
+                tr::settings(),
+                sel!(openSettings:),
+            ),
             (
                 WIDTH - 38.,
                 "ellipsis.circle",
-                "Więcej opcji",
+                tr::more(),
                 sel!(moreActions:),
             ),
         ] {
@@ -280,7 +286,7 @@ impl Panel {
             // SAFETY: checkNow: accepts the sender and reuses the manual upgrade path.
             let now = unsafe {
                 NSButton::buttonWithTitle_target_action(
-                    objc2_foundation::ns_string!("Uaktualnij teraz"),
+                    &NSString::from_str(tr::now()),
                     Some(target),
                     Some(sel!(checkNow:)),
                     mtm,
@@ -295,9 +301,7 @@ impl Panel {
             let size = now.frame().size;
             let x = WIDTH - 10. - size.width;
             now.setFrameOrigin(NSPoint::new(x, height - 48. - size.height / 2.));
-            now.setToolTip(Some(objc2_foundation::ns_string!(
-                "Pobierz i zainstaluj dostępne aktualizacje bez czekania na bezczynność"
-            )));
+            now.setToolTip(Some(&NSString::from_str(tr::now_tip())));
             root.addSubview(&now);
             x - 51. - 6.
         } else if d.running {
@@ -338,7 +342,7 @@ impl Panel {
                 let meter = label(
                     &root,
                     rect(244., height - 55., 85., 19.),
-                    &format!("{done} z {total}"),
+                    &tr::progress(done, total),
                     13.,
                     true,
                 );
@@ -365,11 +369,11 @@ impl Panel {
             if !d.queue.is_empty() {
                 y -= SECTION;
                 let heading = if d.running {
-                    "Kolejka aktualizacji"
+                    tr::queue()
                 } else if total == 0 {
-                    "Zablokowane wersje"
+                    tr::pins()
                 } else {
-                    "Dostępne aktualizacje"
+                    tr::available()
                 };
                 label(&list, rect(13., y, 302., 18.), heading, 12., true);
                 for (p, s) in &d.queue {
@@ -379,13 +383,7 @@ impl Panel {
             }
             if !history.is_empty() {
                 y -= SECTION;
-                label(
-                    &list,
-                    rect(13., y, 193., 18.),
-                    "Ostatnio zaktualizowane",
-                    12.,
-                    true,
-                );
+                label(&list, rect(13., y, 193., 18.), tr::recent(), 12., true);
                 let time = label(&list, rect(205., y, 120., 18.), &d.history.date, 11., false);
                 time.setTextColor(Some(&NSColor::secondaryLabelColor()));
                 time.setAlignment(NSTextAlignment::Right);
@@ -415,28 +413,28 @@ impl Panel {
         }
         divider(&root, FOOTER - 4.);
         let apps_tip = match browser.library.borrow().suggestions {
-            0 => "Otwórz katalog aplikacji".to_owned(),
-            n => format!("Otwórz katalog aplikacji · Do przejęcia: {n}"),
+            0 => tr::open_catalog().to_owned(),
+            n => tr::catalog_count(n),
         };
         let mut actions = vec![
             (
                 "square.grid.2x2",
-                "Aplikacje",
+                tr::apps(),
                 apps_tip.as_str(),
                 sel!(browseApps:),
                 true,
             ),
             (
                 "arrow.clockwise",
-                "Sprawdź",
-                "Sprawdź dostępne aktualizacje bez instalowania",
+                tr::check(),
+                tr::check_tip(),
                 sel!(preview:),
                 !d.busy,
             ),
             (
                 "doc.text",
-                "Dziennik",
-                "Otwórz dziennik ostatniego skanowania",
+                tr::log(),
+                tr::log_tip(),
                 sel!(openLog:),
                 crate::brew::log_path().exists(),
             ),
@@ -444,8 +442,8 @@ impl Panel {
         if !d.busy && d.admin {
             actions.push((
                 "lock.open",
-                "Autoryzuj",
-                "Dokończ aktualizacje w Terminalu",
+                tr::authorize(),
+                tr::finish_updates(),
                 sel!(openTerminal:),
                 true,
             ));

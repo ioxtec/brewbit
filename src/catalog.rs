@@ -1,4 +1,5 @@
 use crate::brew;
+use crate::i18n as tr;
 use brewbit_installer::catalog::{self, Index, token_ok};
 use std::{
     collections::{HashMap, HashSet},
@@ -22,7 +23,7 @@ impl SignedIndex {
             })
             .join("api/internal");
         let mut files = fs::read_dir(dir)
-            .map_err(|_| "Brak katalogu Homebrew. Uruchom sprawdzanie aktualizacji.")?
+            .map_err(|_| tr::missing_catalog())?
             .flatten()
             .filter(|f| {
                 f.file_name()
@@ -39,7 +40,7 @@ impl SignedIndex {
                 return Ok(Self { bytes, index });
             }
         }
-        Err("Nie można zweryfikować podpisu katalogu Homebrew.".into())
+        Err(tr::invalid_catalog().into())
     }
 }
 
@@ -98,7 +99,7 @@ pub fn load() -> Result<Library, String> {
         .output()
         .map_err(|e| e.to_string())?;
     if !list.status.success() {
-        return Err("Nie udało się odczytać zainstalowanych aplikacji.".into());
+        return Err(tr::read_apps().into());
     }
     let installed = String::from_utf8_lossy(&list.stdout)
         .lines()
@@ -185,7 +186,7 @@ fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Lib
             name: token.clone(),
             token,
             version: String::new(),
-            desc: "Spoza głównego katalogu Homebrew".into(),
+            desc: tr::external().into(),
             homepage: String::new(),
             status: Status::Installed,
             local_path: None,
@@ -222,7 +223,7 @@ impl Library {
 
 pub fn install(app: &App) -> Result<String, String> {
     if !token_ok(&app.token) || !matches!(app.status, Status::Available | Status::Adopt) {
-        return Err("Niedostępna operacja".into());
+        return Err(tr::unavailable().into());
     }
     let mut cmd = brew::command()?;
     cmd.args(["install", "--cask"]);
@@ -231,8 +232,8 @@ pub fn install(app: &App) -> Result<String, String> {
             .local_path
             .as_ref()
             .filter(|p| adoptable(p))
-            .ok_or("Aplikacja zmieniła się. Odśwież katalog.")?;
-        let dir = path.parent().ok_or("Brak folderu aplikacji")?;
+            .ok_or(tr::changed())?;
+        let dir = path.parent().ok_or(tr::missing_dir())?;
         cmd.arg("--adopt")
             .arg(format!("--appdir={}", dir.display()));
     }
@@ -249,13 +250,13 @@ pub fn install(app: &App) -> Result<String, String> {
     }
     if !output.status.success() {
         return Err(if app.status == Status::Adopt {
-            "Nie udało się przejąć aplikacji. Homebrew wymaga zgodnej kopii."
+            tr::adopt_error()
         } else {
-            "Instalacja nie powiodła się. Sprawdź dziennik instalacji."
+            tr::install_error()
         }
         .into());
     }
-    Ok(format!("Homebrew zarządza teraz aplikacją {}.", app.name))
+    Ok(tr::managed(&app.name))
 }
 
 // Only a user-confirmed first installation can enter this path. The privileged
@@ -263,7 +264,7 @@ pub fn install(app: &App) -> Result<String, String> {
 fn interactive_install(token: &str) -> std::io::Result<String> {
     use std::{io::Write, os::unix::fs::PermissionsExt, process::Command};
     if !token_ok(token) {
-        return Err(std::io::Error::other("Nieprawidłowa nazwa pakietu"));
+        return Err(std::io::Error::other(tr::invalid_name()));
     }
     let mut job = tempfile::Builder::new()
         .prefix("Brewbit-")
@@ -285,10 +286,10 @@ fn interactive_install(token: &str) -> std::io::Result<String> {
         .status()?
         .success()
     {
-        return Err(std::io::Error::other("Nie można otworzyć Terminala."));
+        return Err(std::io::Error::other(tr::cannot_open()));
     }
     path.keep().map_err(|e| e.error)?;
-    Ok("Dokończ pierwszą instalację w Terminalu i wybierz Odśwież.".into())
+    Ok(tr::first_install().into())
 }
 
 #[cfg(test)]

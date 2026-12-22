@@ -1,4 +1,5 @@
 //! Main-thread bridge to the copy of Sparkle embedded in Brewbit.app.
+use crate::i18n as tr;
 use block2::{Block, RcBlock};
 use objc2::{
     msg_send,
@@ -79,7 +80,7 @@ impl Updater {
 
     pub fn last_check(&self) -> String {
         let Some(engine) = self.engine() else {
-            return "Sparkle niedostępny".into();
+            return tr::no_sparkle().into();
         };
         // SAFETY: SPUUpdater.lastUpdateCheckDate is a nullable NSDate.
         let date: Option<Retained<objc2_foundation::NSDate>> =
@@ -87,7 +88,7 @@ impl Updater {
         date.map(|d| {
             crate::progress::date(Some((d.timeIntervalSince1970() as i64).to_string().into()))
         })
-        .unwrap_or_else(|| "jeszcze nie sprawdzano".into())
+        .unwrap_or_else(|| tr::never().into())
     }
 
     pub fn enabled(&self) -> bool {

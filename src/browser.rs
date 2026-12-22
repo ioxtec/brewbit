@@ -1,4 +1,5 @@
 use crate::catalog::{App, Library, Status};
+use crate::i18n as tr;
 use objc2::{
     MainThreadOnly,
     rc::Retained,
@@ -99,7 +100,7 @@ impl Browser {
         unsafe {
             window.setReleasedWhenClosed(false);
         }
-        window.setTitle(ns_string!("Brewbit · Aplikacje"));
+        window.setTitle(&NSString::from_str(tr::apps_title()));
         window.center();
         let view = window.contentView().unwrap();
         let label = |parent: &NSView, rect: NSRect, bold: bool, size: f64| {
@@ -135,7 +136,7 @@ impl Browser {
             frame(20., 544., 500., 30.),
         );
         tabs.setSegmentCount(3);
-        for (i, text) in ["Katalog", "Zainstalowane", "Do przejęcia"]
+        for (i, text) in [tr::catalog(), tr::installed(), tr::suggestions()]
             .iter()
             .enumerate()
         {
@@ -145,7 +146,7 @@ impl Browser {
         tabs.setSelectedSegment(0);
         let search =
             NSSearchField::initWithFrame(NSSearchField::alloc(mtm), frame(24., 502., 638., 29.));
-        search.setPlaceholderString(Some(ns_string!("Szukaj po nazwie aplikacji lub pakietu…")));
+        search.setPlaceholderString(Some(&NSString::from_str(tr::search_hint())));
         search.setSendsSearchStringImmediately(true);
         unsafe {
             tabs.setTarget(Some(target));
@@ -157,7 +158,7 @@ impl Browser {
         view.addSubview(&search);
         let refresh = button(
             &view,
-            "Odśwież",
+            tr::refresh(),
             frame(551., 544., 116., 30.),
             sel!(refreshApps:),
         );
@@ -200,7 +201,7 @@ impl Browser {
                 target,
                 frame(461., 20., 30., 30.),
                 "house",
-                "Strona internetowa",
+                tr::website(),
                 sel!(visitWebsite:),
             );
             let launch = crate::icons::icon_button(
@@ -208,7 +209,7 @@ impl Browser {
                 target,
                 frame(495., 20., 30., 30.),
                 "play.circle",
-                "Otwórz aplikację",
+                tr::open_app(),
                 sel!(launchApp:),
             );
             let action = button(
@@ -274,7 +275,7 @@ impl Browser {
             .apps
             .get(tag as usize)
             .and_then(|app| homepage(&app.homepage));
-        self.open(url, "Nie udało się otworzyć strony internetowej.");
+        self.open(url, tr::website_error());
     }
 
     pub fn launch(&self, tag: isize) {
@@ -285,7 +286,7 @@ impl Browser {
             .get(tag as usize)
             .and_then(|app| app.local_path.as_deref())
             .and_then(bundle);
-        self.open(url, "Nie udało się otworzyć aplikacji. Odśwież katalog.");
+        self.open(url, tr::launch_error());
     }
 
     fn open(&self, url: Option<Retained<NSURL>>, error: &str) {
@@ -312,11 +313,11 @@ impl Browser {
             unsafe { alert.setIcon(Some(&icon)) };
         }
         let adopt = app.status == Status::Adopt;
-        let action = if adopt { "Przejmij" } else { "Zainstaluj" };
+        let action = if adopt { tr::adopt() } else { tr::install() };
         let detail = if adopt {
-            "Homebrew przejmie istniejącą aplikację, jeśli jest zgodna z pakietem. Brewbit nie wymusza podmiany plików."
+            tr::adopt_hint()
         } else {
-            "Homebrew zainstaluje aplikację wraz z zależnościami. Jeśli instalator wymaga hasła, otworzy się Terminal."
+            tr::install_hint()
         };
         alert.setMessageText(&NSString::from_str(&format!("{action} · {}", app.name)));
         alert.setInformativeText(&NSString::from_str(&format!(
@@ -324,15 +325,15 @@ impl Browser {
             app.token, app.version, app.homepage, app.desc, detail
         )));
         alert.addButtonWithTitle(&NSString::from_str(action));
-        alert.addButtonWithTitle(ns_string!("Anuluj"));
+        alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
         (alert.runModal() == NSAlertFirstButtonReturn).then_some(app)
     }
 
     fn hint(&self) {
         let s = match self.tabs.selectedSegment() {
-            1 => "Aplikacje wykryte przez Homebrew. Przy nazwie pakietu widzisz wersję z katalogu.",
-            2 => "Możliwe dopasowania spoza Homebrew. Przejęcie wymaga zgodności plików.",
-            _ => "Przeszukuj oficjalny katalog aplikacji Homebrew.",
+            1 => tr::installed_hint(),
+            2 => tr::suggestions_hint(),
+            _ => tr::catalog_hint(),
         };
         self.message.setStringValue(&NSString::from_str(s));
         self.message.setToolTip(Some(&self.message.stringValue()));
@@ -351,12 +352,10 @@ impl Browser {
 
     fn draw(&self, reset: bool) {
         let lib = self.library.borrow();
+        self.tabs
+            .setLabel_forSegment(&NSString::from_str(&tr::installed_count(lib.installed)), 1);
         self.tabs.setLabel_forSegment(
-            &NSString::from_str(&format!("Zainstalowane ({})", lib.installed)),
-            1,
-        );
-        self.tabs.setLabel_forSegment(
-            &NSString::from_str(&format!("Do przejęcia ({})", lib.suggestions)),
+            &NSString::from_str(&tr::suggestions_count(lib.suggestions)),
             2,
         );
         let filter = match self.tabs.selectedSegment() {
@@ -397,9 +396,9 @@ impl Browser {
             return;
         }
         let count = if ids.is_empty() {
-            "Brak wyników".into()
+            tr::empty().into()
         } else {
-            format!("{}–{} z {}", range.start + 1, range.end, ids.len())
+            tr::range(range.start + 1, range.end, ids.len())
         };
         self.counter.setStringValue(&NSString::from_str(&count));
         let lib = self.library.borrow();
@@ -430,21 +429,18 @@ impl Browser {
             row.home
                 .setToolTip(Some(&NSString::from_str(&app.homepage)));
             row.home
-                .setAccessibilityLabel(Some(&NSString::from_str(&format!(
-                    "Strona internetowa · {}",
-                    app.name
-                ))));
+                .setAccessibilityLabel(Some(&NSString::from_str(&tr::website_label(&app.name))));
             row.launch.setHidden(app.local_path.is_none());
             row.launch.setTag(id as isize);
-            let launch = NSString::from_str(&format!("Otwórz {}", app.name));
+            let launch = NSString::from_str(&tr::launch(&app.name));
             row.launch.setToolTip(Some(&launch));
             row.launch.setAccessibilityLabel(Some(&launch));
             row.action.setTag(id as isize);
             row.action.setTitle(&NSString::from_str(match app.status {
-                Status::Available => "Zainstaluj…",
-                Status::Installed => "W Homebrew",
-                Status::Adopt => "Przejmij…",
-                Status::Local => "Na Macu",
+                Status::Available => tr::install_button(),
+                Status::Installed => tr::in_brew(),
+                Status::Adopt => tr::adopt_button(),
+                Status::Local => tr::local(),
             }));
             row.action.setEnabled(
                 !self.busy.get() && matches!(app.status, Status::Available | Status::Adopt),

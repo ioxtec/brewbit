@@ -1,3 +1,4 @@
+use crate::i18n as tr;
 use crate::{
     platform,
     updater::{self, Updater},
@@ -62,10 +63,8 @@ impl Dialog {
     fn new(mtm: MainThreadMarker, updater: &Updater) -> Self {
         let prefs = Preferences::load();
         let alert = NSAlert::new(mtm);
-        alert.setMessageText(ns_string!("Ustawienia Brewbit"));
-        alert.setInformativeText(ns_string!(
-            "Sprawdzaj pakiety Homebrew przy uruchomieniu, a następnie"
-        ));
+        alert.setMessageText(&NSString::from_str(tr::settings_title()));
+        alert.setInformativeText(&NSString::from_str(tr::schedule()));
         let rect = |x, y, w, h| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
         let view = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., 435., 336.));
         let interval = NSPopUpButton::initWithFrame_pullsDown(
@@ -74,49 +73,27 @@ impl Dialog {
             false,
         );
         for (index, hours) in HOURS.iter().enumerate() {
-            interval.addItemWithTitle(&NSString::from_str(&format!("co {hours} godz.")));
+            interval.addItemWithTitle(&NSString::from_str(&tr::interval(hours)));
             if prefs.hours == *hours {
                 interval.selectItemAtIndex(index as isize);
             }
         }
         view.addSubview(&interval);
         let heading = objc2_app_kit::NSTextField::labelWithString(
-            &NSString::from_str(&format!(
-                "Brewbit {} · co 6 godz. · Ostatnio: {}",
-                updater::version(),
-                updater.last_check()
-            )),
+            &NSString::from_str(&tr::last_check(updater::version(), updater.last_check())),
             mtm,
         );
         heading.setFrame(rect(0., 78., 400., 20.));
         view.addSubview(&heading);
         let options = [
-            ("Instaluj aktualizacje automatycznie", prefs.automatic),
-            (
-                "Instaluj dopiero po 10 minutach bezczynności",
-                prefs.idle_only,
-            ),
-            (
-                "Uwzględniaj aplikacje z własnymi aktualizacjami",
-                prefs.include_self_updating,
-            ),
-            (
-                "Uruchamiaj Brewbit po zalogowaniu",
-                platform::login_status() == 1,
-            ),
-            (
-                "Otwieraj Terminal, gdy sudo wymaga hasła",
-                prefs.open_terminal,
-            ),
-            (
-                "Pobieraj ikony katalogu z GitHuba (CaskFlow)",
-                crate::icons::enabled(),
-            ),
-            ("Automatycznie aktualizuj Brewbit", updater.enabled()),
-            (
-                "Restartuj Brewbit po 10 minutach bezczynności",
-                updater::idle_only(),
-            ),
+            (tr::automatic(), prefs.automatic),
+            (tr::idle(), prefs.idle_only),
+            (tr::include_auto(), prefs.include_self_updating),
+            (tr::login(), platform::login_status() == 1),
+            (tr::terminal(), prefs.open_terminal),
+            (tr::icons(), crate::icons::enabled()),
+            (tr::self_update(), updater.enabled()),
+            (tr::idle_restart(), updater::idle_only()),
         ]
         .into_iter()
         .enumerate()
@@ -141,8 +118,8 @@ impl Dialog {
         })
         .collect();
         alert.setAccessoryView(Some(&view));
-        alert.addButtonWithTitle(ns_string!("Zapisz"));
-        alert.addButtonWithTitle(ns_string!("Anuluj"));
+        alert.addButtonWithTitle(&NSString::from_str(tr::save()));
+        alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
         Self {
             alert,
             interval,
@@ -179,8 +156,8 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
     let login = dialog.options[3].state() == 1;
     if !platform::set_login(login) || login != (platform::login_status() == 1) {
         let alert = NSAlert::new(mtm);
-        alert.setMessageText(ns_string!("Sprawdź ustawienia autostartu"));
-        alert.setInformativeText(ns_string!("Otwórz Ustawienia systemowe → Ogólne → Rzeczy otwierane podczas logowania i rozszerzenia. Pozostałe ustawienia zapisano."));
+        alert.setMessageText(&NSString::from_str(tr::login_error()));
+        alert.setInformativeText(&NSString::from_str(tr::login_hint()));
         alert.runModal();
     }
     true
@@ -199,10 +176,8 @@ pub fn open_terminal(mtm: MainThreadMarker) {
     });
     if !launched.is_ok_and(|s| s.success()) {
         let alert = NSAlert::new(mtm);
-        alert.setMessageText(ns_string!("Nie udało się otworzyć Terminala"));
-        alert.setInformativeText(ns_string!(
-            "W Terminalu uruchom polecenie brew upgrade --greedy"
-        ));
+        alert.setMessageText(&NSString::from_str(tr::terminal_error()));
+        alert.setInformativeText(&NSString::from_str(tr::run_upgrade()));
         alert.runModal();
     }
 }
@@ -210,16 +185,16 @@ pub fn open_terminal(mtm: MainThreadMarker) {
 pub fn manage_installer(mtm: MainThreadMarker) {
     let installed = crate::managed::supports_catalog();
     let alert = NSAlert::new(mtm);
-    alert.setMessageText(ns_string!("Aktualizacje z uprawnieniami administratora"));
+    alert.setMessageText(&NSString::from_str(tr::admin_title()));
     let file = if installed {
-        alert.setInformativeText(ns_string!("Usunięcie pomocnika przywróci obsługę aktualizacji przez Homebrew i Terminal. Zainstalowane aplikacje pozostaną na Macu."));
+        alert.setInformativeText(&NSString::from_str(tr::remove_helper()));
         "Brewbit-Remove.pkg"
     } else {
-        alert.setInformativeText(ns_string!("Pomocnik 2.1 automatycznie rozpoznaje zgodne pakiety z podpisanego katalogu Homebrew. Procesy tego konta będą mogły zlecać aktualizacje systemowe. Wymagamy zgodnego wydawcy, podpisu Apple, notaryzacji i nowszej wersji. Instalator poprosi o jednorazową zgodę.\n\nBrewbit nie zapisuje hasła. Usługę usuniesz z tego samego menu."));
+        alert.setInformativeText(&NSString::from_str(tr::helper_info()));
         "Brewbit-Install.pkg"
     };
-    alert.addButtonWithTitle(ns_string!("Otwórz Instalator"));
-    alert.addButtonWithTitle(ns_string!("Anuluj"));
+    alert.addButtonWithTitle(&NSString::from_str(tr::open_installer()));
+    alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
     NSApplication::sharedApplication(mtm).activate();
     if alert.runModal() != NSAlertFirstButtonReturn {
         return;
@@ -233,7 +208,7 @@ pub fn manage_installer(mtm: MainThreadMarker) {
     });
     if !launched.is_ok_and(|s| s.success()) {
         let error = NSAlert::new(mtm);
-        error.setMessageText(ns_string!("Nie udało się otworzyć Instalatora macOS"));
+        error.setMessageText(&NSString::from_str(tr::installer_error()));
         error.runModal();
     }
 }
