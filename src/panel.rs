@@ -11,7 +11,7 @@ use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSRectEdge, NSSize, NS
 const WIDTH: f64 = 344.;
 const ROW: f64 = 37.;
 const SECTION: f64 = 25.;
-const FOOTER: f64 = 41.;
+const FOOTER: f64 = 54.;
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
@@ -359,25 +359,28 @@ impl Panel {
         }
         divider(&root, FOOTER - 4.);
         let apps_tip = match browser.library.borrow().suggestions {
-            0 => "Aplikacje".to_owned(),
-            n => format!("Aplikacje · Do przejęcia: {n}"),
+            0 => "Otwórz katalog aplikacji".to_owned(),
+            n => format!("Otwórz katalog aplikacji · Do przejęcia: {n}"),
         };
         let mut actions = vec![
             (
                 "square.grid.2x2",
+                "Aplikacje",
                 apps_tip.as_str(),
                 sel!(browseApps:),
                 true,
             ),
             (
                 "arrow.clockwise",
-                "Odśwież listę aktualizacji",
+                "Sprawdź",
+                "Sprawdź dostępne aktualizacje bez instalowania",
                 sel!(preview:),
                 !d.busy,
             ),
             (
                 "doc.text",
-                "Otwórz dziennik",
+                "Dziennik",
+                "Otwórz dziennik ostatniego skanowania",
                 sel!(openLog:),
                 crate::brew::log_path().exists(),
             ),
@@ -385,12 +388,13 @@ impl Panel {
         if !d.busy && d.admin {
             actions.push((
                 "lock.open",
-                "Autoryzuj w Terminalu",
+                "Autoryzuj",
+                "Dokończ aktualizacje w Terminalu",
                 sel!(openTerminal:),
                 true,
             ));
         }
-        let mut available = WIDTH - 36.;
+        let mut available = WIDTH - 16.;
         if !d.busy && !d.admin && total > 0 {
             // SAFETY: checkNow: accepts the sender and reuses the manual upgrade path.
             let now = unsafe {
@@ -401,26 +405,29 @@ impl Panel {
                     mtm,
                 )
             };
-            now.setFrame(rect(WIDTH - 154., 3., 145., 30.));
+            now.setFrame(rect(WIDTH - 151., 10., 145., 30.));
             now.setToolTip(Some(objc2_foundation::ns_string!(
                 "Pobierz i zainstaluj dostępne aktualizacje bez czekania na bezczynność"
             )));
             root.addSubview(&now);
-            available -= 142.;
+            available -= 145.;
         }
         let spacing = available / actions.len() as f64;
-        for (i, (image, tip, action, enabled)) in actions.into_iter().enumerate() {
-            let center = 18. + spacing * (i as f64 + 0.5);
+        for (i, (image, caption, tip, action, enabled)) in actions.into_iter().enumerate() {
+            let left = 8. + spacing * i as f64;
             let button = icon_button(
                 &root,
                 target,
-                rect(center - 21., 2., 42., 32.),
+                rect(left, 3., spacing, FOOTER - 10.),
                 image,
                 tip,
                 action,
             );
+            button.setTitle(&NSString::from_str(caption));
+            button.setFont(Some(&NSFont::systemFontOfSize(11.)));
+            button.setImagePosition(NSCellImagePosition::ImageAbove);
             button.setEnabled(enabled);
-            if i == 3 {
+            if action == sel!(openTerminal:) {
                 button.setContentTintColor(Some(&NSColor::controlAccentColor()));
             }
         }
