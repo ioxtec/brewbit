@@ -2,6 +2,7 @@
 
 ## 0.2.3
 
+- Use Brewbit in English, Polish, German or Spanish. The interface follows your macOS language preferences.
 - Recognize Brewbit by its new amber coffee cup icon.
 - Look for the matching monochrome cup in the menu bar when everything is up to date. Update, lock and warning symbols still show when needed.
 

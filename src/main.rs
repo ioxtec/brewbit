@@ -1,6 +1,7 @@
 mod brew;
 mod browser;
 mod catalog;
+mod i18n;
 mod icons;
 mod managed;
 mod menu;
@@ -12,6 +13,16 @@ mod tool_icons;
 mod updater;
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--terminal-message") {
+        let message = match std::env::args().nth(2).as_deref() {
+            Some("intro") => i18n::terminal_intro(),
+            Some("done") => i18n::terminal_done(),
+            Some("failed") => i18n::terminal_failed(),
+            _ => std::process::exit(2),
+        };
+        println!("{message}");
+        return;
+    }
     if std::env::args().any(|arg| arg == "--check-helper") {
         if let Err(error) = managed::probe() {
             eprintln!("{error}");

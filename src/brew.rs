@@ -1,3 +1,4 @@
+use crate::i18n as tr;
 use crate::progress::{Event, Stage};
 use crate::{catalog::SignedIndex, managed};
 use crate::{platform, settings::Preferences};
@@ -152,8 +153,7 @@ fn scan(
     run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>,
 ) -> Result<Vec<Package>> {
     let json = run(&["outdated", "--json", plan.flag()])?;
-    let mut report: Report = serde_json::from_slice(&json)
-        .map_err(|e| format!("Nieprawidłowy raport Homebrew ({e})"))?;
+    let mut report: Report = serde_json::from_slice(&json).map_err(tr::report_error)?;
     for item in &mut report.casks {
         item.cask = true;
     }
@@ -175,7 +175,7 @@ fn upgrade_one(
     mut stage: impl FnMut(Stage),
 ) -> Result<()> {
     if p.name.starts_with('-') || p.name.is_empty() {
-        return Err("Niepoprawna nazwa pakietu".into());
+        return Err(tr::invalid_name().into());
     }
     let fixed = p.managed_product().filter(|_| managed::active());
     let discovered = dynamic.filter(|i| p.detected(i).is_some());
@@ -191,7 +191,7 @@ fn upgrade_one(
     if let Some(item) = fixed {
         let target = item.target(&p.current_version).map_err(|e| e.to_string())?;
         if item.installed().map_err(|e| e.to_string())? >= target {
-            return Err("Ambiguous installer version".into());
+            return Err(tr::ambiguous().into());
         }
     }
     let name = format!("homebrew/cask/{}", p.name);
@@ -326,7 +326,7 @@ pub fn command() -> Result<Command> {
     let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
         .into_iter()
         .find(|p| Path::new(p).is_file())
-        .ok_or("Nie znaleziono Homebrew")?;
+        .ok_or(tr::missing_brew())?;
     let mut cmd = Command::new(brew);
     cmd.env(
         "PATH",
@@ -371,7 +371,7 @@ pub fn check(trigger: Trigger, prefs: Preferences, send: impl FnMut(Event)) -> R
             )
             .map_err(io_error)?;
             if !output.status.success() {
-                return Err(format!("Błąd polecenia brew {}", args[0]));
+                return Err(tr::brew_error(args[0]));
             }
             Ok(output.stdout)
         },

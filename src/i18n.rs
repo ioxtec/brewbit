@@ -1,0 +1,903 @@
+//! macOS resolves the per-app language from CFBundleLocalizations at launch.
+use objc2_foundation::NSBundle;
+use std::sync::LazyLock;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Language {
+    English,
+    Polish,
+    German,
+    Spanish,
+}
+
+fn language(code: &str) -> Language {
+    match code.split(['-', '_']).next() {
+        Some("pl") => Language::Polish,
+        Some("de") => Language::German,
+        Some("es") => Language::Spanish,
+        _ => Language::English,
+    }
+}
+
+static CURRENT: LazyLock<Language> = LazyLock::new(|| {
+    NSBundle::mainBundle()
+        .preferredLocalizations()
+        .firstObject()
+        .map_or(Language::English, |code| language(&code.to_string()))
+});
+
+// Each entry must supply all four translations. Rust checks format arguments
+// in every language, including those not selected on the development Mac.
+macro_rules! message {
+    ($name:ident, $en:literal, $pl:literal, $de:literal, $es:literal) => {
+        pub fn $name() -> &'static str {
+            match *CURRENT {
+                Language::English => $en, Language::Polish => $pl,
+                Language::German => $de, Language::Spanish => $es,
+            }
+        }
+    };
+    ($name:ident($($arg:ident),+), $en:literal, $pl:literal, $de:literal, $es:literal) => {
+        pub fn $name($($arg: impl std::fmt::Display),+) -> String {
+            match *CURRENT {
+                Language::English => format!($en, $($arg),+),
+                Language::Polish => format!($pl, $($arg),+),
+                Language::German => format!($de, $($arg),+),
+                Language::Spanish => format!($es, $($arg),+),
+            }
+        }
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn regional_variants_and_fallback() {
+        assert_eq!(language("pl-PL"), Language::Polish);
+        assert_eq!(language("de_AT"), Language::German);
+        assert_eq!(language("es-MX"), Language::Spanish);
+        assert_eq!(language("en"), Language::English);
+        assert_eq!(language("fr"), Language::English);
+    }
+}
+
+// Menu
+message!(
+    installing_app(app),
+    "Installing {}…",
+    "Instaluję {}…",
+    "Installiere {}…",
+    "Instalando {}…"
+);
+message!(
+    refreshing,
+    "Refreshing catalog…",
+    "Odświeżam katalog…",
+    "Katalog wird aktualisiert…",
+    "Actualizando catálogo…"
+);
+message!(
+    checking,
+    "Checking for updates…",
+    "Sprawdzam aktualizacje…",
+    "Suche nach Updates…",
+    "Buscando actualizaciones…"
+);
+message!(
+    checking_available,
+    "Checking for available updates…",
+    "Sprawdzam dostępne aktualizacje…",
+    "Suche nach verfügbaren Updates…",
+    "Buscando actualizaciones disponibles…"
+);
+message!(
+    worker_error,
+    "Homebrew task failed",
+    "Błąd wątku Homebrew",
+    "Homebrew-Aufgabe fehlgeschlagen",
+    "Falló la tarea de Homebrew"
+);
+message!(
+    catalog_error,
+    "Could not read the catalog",
+    "Błąd odczytu katalogu",
+    "Katalog nicht lesbar",
+    "No se pudo leer el catálogo"
+);
+message!(
+    adopt_menu(count),
+    "Manage with Homebrew ({})…",
+    "Do przejęcia przez Homebrew ({})…",
+    "Mit Homebrew verwalten ({})…",
+    "Gestionar con Homebrew ({})…"
+);
+message!(
+    terminal_menu,
+    "Finish updates in Terminal…",
+    "Dokończ aktualizacje w Terminalu…",
+    "Updates im Terminal abschließen…",
+    "Finalizar actualizaciones en Terminal…"
+);
+message!(
+    helper_menu,
+    "Administrator helper…",
+    "Pomocnik administratora…",
+    "Admin-Hilfsprogramm…",
+    "Asistente de administración…"
+);
+message!(
+    settings_menu,
+    "Settings…",
+    "Ustawienia…",
+    "Einstellungen…",
+    "Ajustes…"
+);
+message!(
+    open_log,
+    "Open log",
+    "Otwórz dziennik",
+    "Protokoll öffnen",
+    "Abrir registro"
+);
+message!(
+    install_log,
+    "Installation log",
+    "Dziennik instalacji",
+    "Installationsprotokoll",
+    "Registro de instalación"
+);
+message!(
+    restart,
+    "Install and restart…",
+    "Zainstaluj i uruchom ponownie…",
+    "Installieren und neu starten…",
+    "Instalar y reiniciar…"
+);
+message!(
+    check_self,
+    "Check for Brewbit updates…",
+    "Sprawdź aktualizacje Brewbit…",
+    "Nach Brewbit-Updates suchen…",
+    "Buscar actualizaciones de Brewbit…"
+);
+message!(
+    changes,
+    "What’s new…",
+    "Historia zmian…",
+    "Neuerungen…",
+    "Novedades…"
+);
+message!(
+    quit,
+    "Quit Brewbit",
+    "Zakończ Brewbit",
+    "Brewbit beenden",
+    "Salir de Brewbit"
+);
+
+// Settings and permissions
+message!(
+    settings_title,
+    "Brewbit settings",
+    "Ustawienia Brewbit",
+    "Brewbit-Einstellungen",
+    "Ajustes de Brewbit"
+);
+message!(
+    schedule,
+    "Check Homebrew packages at launch and then",
+    "Sprawdzaj pakiety Homebrew przy uruchomieniu, a następnie",
+    "Homebrew-Pakete beim Start prüfen und danach",
+    "Comprobar paquetes de Homebrew al iniciar y después"
+);
+message!(
+    interval(hours),
+    "Every {} h",
+    "co {} godz.",
+    "Alle {} Std.",
+    "Cada {} h"
+);
+message!(
+    last_check(version, time),
+    "Brewbit {} · Every 6 h · Last check {}",
+    "Brewbit {} · co 6 godz. · Ostatnio: {}",
+    "Brewbit {} · Alle 6 Std. · Zuletzt {}",
+    "Brewbit {} · Cada 6 h · Última consulta {}"
+);
+message!(
+    automatic,
+    "Install updates automatically",
+    "Instaluj aktualizacje automatycznie",
+    "Updates automatisch installieren",
+    "Instalar actualizaciones automáticamente"
+);
+message!(
+    idle,
+    "Install only after 10 minutes of inactivity",
+    "Instaluj dopiero po 10 minutach bezczynności",
+    "Erst nach 10 Minuten Inaktivität installieren",
+    "Instalar solo tras 10 minutos de inactividad"
+);
+message!(
+    include_auto,
+    "Include apps with their own updater",
+    "Uwzględniaj aplikacje z własnymi aktualizacjami",
+    "Apps mit eigenen Updates einbeziehen",
+    "Incluir apps con actualizador propio"
+);
+message!(
+    login,
+    "Open Brewbit at login",
+    "Uruchamiaj Brewbit po zalogowaniu",
+    "Brewbit bei der Anmeldung öffnen",
+    "Abrir Brewbit al iniciar sesión"
+);
+message!(
+    terminal,
+    "Open Terminal when sudo needs a password",
+    "Otwieraj Terminal, gdy sudo wymaga hasła",
+    "Terminal öffnen, wenn sudo ein Passwort benötigt",
+    "Abrir Terminal si sudo pide una contraseña"
+);
+message!(
+    icons,
+    "Download catalog icons from GitHub (CaskFlow)",
+    "Pobieraj ikony katalogu z GitHuba (CaskFlow)",
+    "Katalogsymbole von GitHub laden (CaskFlow)",
+    "Descargar iconos de GitHub (CaskFlow)"
+);
+message!(
+    self_update,
+    "Update Brewbit automatically",
+    "Automatycznie aktualizuj Brewbit",
+    "Brewbit automatisch aktualisieren",
+    "Actualizar Brewbit automáticamente"
+);
+message!(
+    idle_restart,
+    "Restart Brewbit after 10 minutes of inactivity",
+    "Restartuj Brewbit po 10 minutach bezczynności",
+    "Brewbit nach 10 Minuten Inaktivität neu starten",
+    "Reiniciar Brewbit tras 10 minutos de inactividad"
+);
+message!(save, "Save", "Zapisz", "Sichern", "Guardar");
+message!(cancel, "Cancel", "Anuluj", "Abbrechen", "Cancelar");
+message!(
+    login_error,
+    "Check your login items",
+    "Sprawdź ustawienia autostartu",
+    "Anmeldeobjekte prüfen",
+    "Revisa los ítems de inicio"
+);
+message!(
+    login_hint,
+    "Open System Settings → General → Login Items & Extensions. Other settings were saved.",
+    "Otwórz Ustawienia systemowe → Ogólne → Rzeczy otwierane podczas logowania i rozszerzenia. Pozostałe ustawienia zapisano.",
+    "Öffne Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen. Die übrigen Einstellungen wurden gesichert.",
+    "Abre Ajustes del Sistema → General → Ítems de inicio y extensiones. Se guardaron los demás ajustes."
+);
+message!(
+    terminal_error,
+    "Could not open Terminal",
+    "Nie udało się otworzyć Terminala",
+    "Terminal konnte nicht geöffnet werden",
+    "No se pudo abrir Terminal"
+);
+message!(
+    run_upgrade,
+    "Run brew upgrade --greedy in Terminal",
+    "W Terminalu uruchom polecenie brew upgrade --greedy",
+    "Führe brew upgrade --greedy im Terminal aus",
+    "Ejecuta brew upgrade --greedy en Terminal"
+);
+message!(
+    admin_title,
+    "Updates with administrator privileges",
+    "Aktualizacje z uprawnieniami administratora",
+    "Updates mit Administratorrechten",
+    "Actualizaciones con permisos de administrador"
+);
+message!(
+    remove_helper,
+    "Removing the helper returns updates to Homebrew and Terminal. Installed apps stay on your Mac.",
+    "Usunięcie pomocnika przywróci obsługę aktualizacji przez Homebrew i Terminal. Zainstalowane aplikacje pozostaną na Macu.",
+    "Nach dem Entfernen übernimmt Homebrew Updates wieder über das Terminal. Installierte Apps bleiben auf dem Mac.",
+    "Al eliminar el asistente, Homebrew y Terminal volverán a gestionar las actualizaciones. Las apps instaladas permanecerán en el Mac."
+);
+message!(
+    helper_info,
+    "Helper 2.1 detects supported packages in the signed Homebrew catalog. Processes on this account can request system updates. The publisher must match and the new version must be newer, Apple-signed and notarized. The installer asks for one-time approval.\n\nBrewbit never stores your password. Remove the helper from this menu.",
+    "Pomocnik 2.1 automatycznie rozpoznaje zgodne pakiety z podpisanego katalogu Homebrew. Procesy tego konta będą mogły zlecać aktualizacje systemowe. Wymagamy zgodnego wydawcy, podpisu Apple, notaryzacji i nowszej wersji. Instalator poprosi o jednorazową zgodę.\n\nBrewbit nie zapisuje hasła. Usługę usuniesz z tego samego menu.",
+    "Das Hilfsprogramm 2.1 erkennt unterstützte Pakete im signierten Homebrew-Katalog. Prozesse dieses Kontos können Systemupdates anfordern. Erforderlich sind derselbe Herausgeber, eine Apple-Signatur, eine Notarisierung und eine neuere Version. Die Installation erfordert eine einmalige Zustimmung.\n\nBrewbit speichert kein Passwort. Du kannst den Dienst in diesem Menü entfernen.",
+    "El asistente 2.1 detecta los paquetes compatibles del catálogo firmado de Homebrew. Los procesos de esta cuenta podrán solicitar actualizaciones del sistema. Se exige el mismo editor, firma de Apple, notarización y una versión más reciente. El instalador pedirá autorización una sola vez.\n\nBrewbit no guarda la contraseña. Puedes eliminar el servicio desde este menú."
+);
+message!(
+    open_installer,
+    "Open Installer",
+    "Otwórz Instalator",
+    "Installationsprogramm öffnen",
+    "Abrir Instalador"
+);
+message!(
+    installer_error,
+    "Could not open macOS Installer",
+    "Nie udało się otworzyć Instalatora macOS",
+    "macOS-Installationsprogramm konnte nicht geöffnet werden",
+    "No se pudo abrir el instalador de macOS"
+);
+
+// Catalog
+message!(
+    apps_title,
+    "Brewbit · Apps",
+    "Brewbit · Aplikacje",
+    "Brewbit · Apps",
+    "Brewbit · Apps"
+);
+message!(catalog, "Catalog", "Katalog", "Katalog", "Catálogo");
+message!(
+    installed,
+    "Installed",
+    "Zainstalowane",
+    "Installiert",
+    "Instaladas"
+);
+message!(
+    suggestions,
+    "To adopt",
+    "Do przejęcia",
+    "Übernehmen",
+    "Para adoptar"
+);
+message!(refresh, "Refresh", "Odśwież", "Aktualisieren", "Actualizar");
+message!(
+    website,
+    "Website",
+    "Strona internetowa",
+    "Website",
+    "Sitio web"
+);
+message!(
+    open_app,
+    "Open app",
+    "Otwórz aplikację",
+    "App öffnen",
+    "Abrir app"
+);
+message!(
+    website_error,
+    "Could not open the website.",
+    "Nie udało się otworzyć strony internetowej.",
+    "Website konnte nicht geöffnet werden.",
+    "No se pudo abrir el sitio web."
+);
+message!(
+    launch_error,
+    "Could not open the app. Refresh the catalog.",
+    "Nie udało się otworzyć aplikacji. Odśwież katalog.",
+    "App konnte nicht geöffnet werden. Aktualisiere den Katalog.",
+    "No se pudo abrir la app. Actualiza el catálogo."
+);
+message!(adopt, "Adopt", "Przejmij", "Übernehmen", "Adoptar");
+message!(install, "Install", "Zainstaluj", "Installieren", "Instalar");
+message!(
+    adopt_hint,
+    "Homebrew will adopt the app if it matches the package. Brewbit won’t force file replacement.",
+    "Homebrew przejmie istniejącą aplikację, jeśli jest zgodna z pakietem. Brewbit nie wymusza podmiany plików.",
+    "Homebrew übernimmt die App, wenn sie zum Paket passt. Brewbit erzwingt keinen Dateiaustausch.",
+    "Homebrew adoptará la app si coincide con el paquete. Brewbit no forzará la sustitución de archivos."
+);
+message!(
+    install_hint,
+    "Homebrew will install the app and its dependencies. Terminal will open if a password is required.",
+    "Homebrew zainstaluje aplikację wraz z zależnościami. Jeśli instalator wymaga hasła, otworzy się Terminal.",
+    "Homebrew installiert die App und ihre Abhängigkeiten. Bei einer Passwortabfrage öffnet sich das Terminal.",
+    "Homebrew instalará la app y sus dependencias. Se abrirá Terminal si se requiere contraseña."
+);
+message!(
+    installed_hint,
+    "Apps detected by Homebrew. Package versions are from the catalog.",
+    "Aplikacje wykryte przez Homebrew. Przy nazwie pakietu widzisz wersję z katalogu.",
+    "Von Homebrew erkannte Apps. Die Versionen stammen aus dem Katalog.",
+    "Apps detectadas por Homebrew. Las versiones son las del catálogo."
+);
+message!(
+    suggestions_hint,
+    "Possible matches outside Homebrew. Files must match for adoption.",
+    "Możliwe dopasowania spoza Homebrew. Przejęcie wymaga zgodności plików.",
+    "Mögliche Treffer außerhalb von Homebrew. Die Dateien müssen übereinstimmen.",
+    "Posibles coincidencias fuera de Homebrew. Los archivos deben coincidir."
+);
+message!(
+    catalog_hint,
+    "Search the official Homebrew app catalog.",
+    "Przeszukuj oficjalny katalog aplikacji Homebrew.",
+    "Durchsuche den offiziellen Homebrew-App-Katalog.",
+    "Busca en el catálogo oficial de apps de Homebrew."
+);
+message!(
+    installed_count(count),
+    "Installed ({})",
+    "Zainstalowane ({})",
+    "Installiert ({})",
+    "Instaladas ({})"
+);
+message!(
+    suggestions_count(count),
+    "To adopt ({})",
+    "Do przejęcia ({})",
+    "Übernehmen ({})",
+    "Para adoptar ({})"
+);
+message!(
+    empty,
+    "No results",
+    "Brak wyników",
+    "Keine Treffer",
+    "Sin resultados"
+);
+message!(
+    range(first, last, total),
+    "{}–{} of {}",
+    "{}–{} z {}",
+    "{}–{} von {}",
+    "{}–{} de {}"
+);
+message!(
+    website_label(app),
+    "Website · {}",
+    "Strona internetowa · {}",
+    "Website · {}",
+    "Sitio web · {}"
+);
+message!(launch(app), "Open {}", "Otwórz {}", "{} öffnen", "Abrir {}");
+message!(
+    install_button,
+    "Install…",
+    "Zainstaluj…",
+    "Installieren…",
+    "Instalar…"
+);
+message!(
+    in_brew,
+    "In Homebrew",
+    "W Homebrew",
+    "In Homebrew",
+    "En Homebrew"
+);
+message!(
+    adopt_button,
+    "Adopt…",
+    "Przejmij…",
+    "Übernehmen…",
+    "Adoptar…"
+);
+message!(local, "On this Mac", "Na Macu", "Auf dem Mac", "En el Mac");
+
+// Update status
+message!(
+    refresh_brew,
+    "Refreshing Homebrew data",
+    "Odświeżam dane Homebrew",
+    "Lade Homebrew-Daten",
+    "Actualizando datos de Homebrew"
+);
+message!(
+    app_catalog,
+    "App catalog",
+    "Katalog aplikacji",
+    "App-Katalog",
+    "Catálogo de apps"
+);
+message!(
+    looking,
+    "Looking for new versions…",
+    "Szukam nowszych wersji…",
+    "Suche nach neuen Versionen…",
+    "Buscando nuevas versiones…"
+);
+message!(
+    updating,
+    "Updating",
+    "Aktualizowanie",
+    "Aktualisierung",
+    "Actualizando"
+);
+message!(fetching, "Downloading", "Pobieram", "Lade", "Descargando");
+message!(
+    installing,
+    "Installing",
+    "Instaluję",
+    "Installiere",
+    "Instalando"
+);
+message!(
+    upgrading,
+    "Updating",
+    "Aktualizuję",
+    "Aktualisiere",
+    "Actualizando"
+);
+message!(error, "Error", "Błąd", "Fehler", "Error");
+message!(
+    processed,
+    "Processed",
+    "Przetworzono",
+    "Verarbeitet",
+    "Procesado"
+);
+message!(
+    verifying,
+    "Checking installed versions…",
+    "Sprawdzam zainstalowane wersje…",
+    "Prüfe installierte Versionen…",
+    "Verificando versiones instaladas…"
+);
+message!(
+    check_failed,
+    "Check failed",
+    "Nie udało się sprawdzić",
+    "Prüfung fehlgeschlagen",
+    "Falló la comprobación"
+);
+message!(
+    auth_required,
+    "Authorization required",
+    "Wymagana autoryzacja",
+    "Freigabe erforderlich",
+    "Se requiere autorización"
+);
+message!(
+    update_failed,
+    "Update failed",
+    "Błąd aktualizacji",
+    "Update fehlgeschlagen",
+    "Falló la actualización"
+);
+message!(
+    pending(count),
+    "Updates: {}",
+    "Do aktualizacji: {}",
+    "Updates: {}",
+    "Pendientes: {}"
+);
+message!(
+    pinned_left,
+    "Pinned versions remain",
+    "Pozostały blokady wersji",
+    "Versionen fixiert",
+    "Quedan versiones fijadas"
+);
+message!(
+    current,
+    "All up to date",
+    "Wszystko aktualne",
+    "Alles aktuell",
+    "Todo al día"
+);
+message!(
+    waiting_idle,
+    "Installs after 10 minutes of inactivity",
+    "Instalacja po 10 min bez używania Maca",
+    "Installation nach 10 Min. Inaktivität",
+    "Instalación tras 10 min de inactividad"
+);
+message!(
+    finish_terminal,
+    "Finish installing in Terminal",
+    "Dokończ instalację w Terminalu",
+    "Im Terminal abschließen",
+    "Finaliza la instalación en Terminal"
+);
+message!(
+    details,
+    "See log for details",
+    "Szczegóły w dzienniku",
+    "Details im Protokoll",
+    "Consulta el registro"
+);
+message!(
+    checked(time),
+    "Checked at {}",
+    "Sprawdzono o {}",
+    "Geprüft um {}",
+    "Última consulta a las {}"
+);
+
+// Panel
+message!(waiting, "Waiting", "Czeka", "Wartet", "En cola");
+message!(download, "Downloading", "Pobieranie", "Lädt", "Descarga");
+message!(in_progress, "In progress", "W toku", "Läuft", "En curso");
+message!(verify, "Verifying", "Weryfikacja", "Prüfung", "Verificando");
+message!(pinned, "Pinned", "Blokada", "Fixiert", "Fijado");
+message!(done, "Done", "Gotowe", "Fertig", "Listo");
+message!(
+    progress_hint(done, total),
+    " · {} of {}",
+    " · {} z {}",
+    " · {} von {}",
+    " · {} de {}"
+);
+message!(
+    settings,
+    "Settings",
+    "Ustawienia",
+    "Einstellungen",
+    "Ajustes"
+);
+message!(
+    more,
+    "More options",
+    "Więcej opcji",
+    "Weitere Optionen",
+    "Más opciones"
+);
+message!(
+    now_tip,
+    "Download and install updates without waiting for inactivity",
+    "Pobierz i zainstaluj dostępne aktualizacje bez czekania na bezczynność",
+    "Updates sofort laden und installieren",
+    "Descargar e instalar sin esperar a que el Mac esté inactivo"
+);
+message!(
+    progress(done, total),
+    "{} of {}",
+    "{} z {}",
+    "{} von {}",
+    "{} de {}"
+);
+message!(
+    queue,
+    "Update queue",
+    "Kolejka aktualizacji",
+    "Warteschlange",
+    "Cola de actualizaciones"
+);
+message!(
+    pins,
+    "Pinned versions",
+    "Zablokowane wersje",
+    "Fixierte Versionen",
+    "Versiones fijadas"
+);
+message!(
+    available,
+    "Available updates",
+    "Dostępne aktualizacje",
+    "Verfügbare Updates",
+    "Actualizaciones disponibles"
+);
+message!(
+    recent,
+    "Recently updated",
+    "Ostatnio zaktualizowane",
+    "Zuletzt aktualisiert",
+    "Actualizaciones recientes"
+);
+message!(
+    open_catalog,
+    "Open app catalog",
+    "Otwórz katalog aplikacji",
+    "App-Katalog öffnen",
+    "Abrir catálogo de apps"
+);
+message!(
+    catalog_count(count),
+    "Open app catalog · To adopt: {}",
+    "Otwórz katalog aplikacji · Do przejęcia: {}",
+    "App-Katalog öffnen · Übernehmen: {}",
+    "Abrir catálogo · Para adoptar: {}"
+);
+message!(apps, "Apps", "Aplikacje", "Apps", "Apps");
+message!(check, "Check", "Sprawdź", "Prüfen", "Buscar");
+message!(
+    check_tip,
+    "Check for updates without installing",
+    "Sprawdź dostępne aktualizacje bez instalowania",
+    "Nach Updates suchen, ohne sie zu installieren",
+    "Buscar actualizaciones sin instalar"
+);
+message!(log, "Log", "Dziennik", "Protokoll", "Registro");
+message!(
+    log_tip,
+    "Open the last scan log",
+    "Otwórz dziennik ostatniego skanowania",
+    "Letztes Prüfprotokoll öffnen",
+    "Abrir el registro de la última consulta"
+);
+message!(
+    authorize,
+    "Authorize",
+    "Autoryzuj",
+    "Freigeben",
+    "Autorizar"
+);
+message!(
+    finish_updates,
+    "Finish updates in Terminal",
+    "Dokończ aktualizacje w Terminalu",
+    "Updates im Terminal abschließen",
+    "Finalizar actualizaciones en Terminal"
+);
+
+// Errors and feedback
+message!(
+    missing_catalog,
+    "Homebrew catalog missing. Check for updates.",
+    "Brak katalogu Homebrew. Uruchom sprawdzanie aktualizacji.",
+    "Homebrew-Katalog fehlt. Suche nach Updates.",
+    "Falta el catálogo de Homebrew. Busca actualizaciones."
+);
+message!(
+    invalid_catalog,
+    "Cannot verify the Homebrew catalog signature.",
+    "Nie można zweryfikować podpisu katalogu Homebrew.",
+    "Signatur des Homebrew-Katalogs nicht überprüfbar.",
+    "No se pudo verificar la firma del catálogo de Homebrew."
+);
+message!(
+    read_apps,
+    "Could not read installed apps.",
+    "Nie udało się odczytać zainstalowanych aplikacji.",
+    "Installierte Apps konnten nicht gelesen werden.",
+    "No se pudieron leer las apps instaladas."
+);
+message!(
+    external,
+    "Outside the main Homebrew catalog",
+    "Spoza głównego katalogu Homebrew",
+    "Außerhalb des Homebrew-Hauptkatalogs",
+    "Fuera del catálogo principal de Homebrew"
+);
+message!(
+    unavailable,
+    "Action unavailable",
+    "Niedostępna operacja",
+    "Aktion nicht verfügbar",
+    "Acción no disponible"
+);
+message!(
+    changed,
+    "The app changed. Refresh the catalog.",
+    "Aplikacja zmieniła się. Odśwież katalog.",
+    "Die App hat sich geändert. Aktualisiere den Katalog.",
+    "La app ha cambiado. Actualiza el catálogo."
+);
+message!(
+    missing_dir,
+    "App folder missing",
+    "Brak folderu aplikacji",
+    "App-Ordner fehlt",
+    "Falta la carpeta de la app"
+);
+message!(
+    adopt_error,
+    "Could not adopt this app. Homebrew requires a matching copy.",
+    "Nie udało się przejąć aplikacji. Homebrew wymaga zgodnej kopii.",
+    "Übernahme fehlgeschlagen. Homebrew benötigt eine übereinstimmende Kopie.",
+    "No se pudo adoptar la app. Homebrew requiere una copia idéntica."
+);
+message!(
+    install_error,
+    "Installation failed. Check the installation log.",
+    "Instalacja nie powiodła się. Sprawdź dziennik instalacji.",
+    "Installation fehlgeschlagen. Prüfe das Installationsprotokoll.",
+    "Falló la instalación. Consulta el registro de instalación."
+);
+message!(
+    managed(app),
+    "Homebrew now manages {}.",
+    "Homebrew zarządza teraz aplikacją {}.",
+    "Homebrew verwaltet jetzt {}.",
+    "Homebrew ahora gestiona {}."
+);
+message!(
+    invalid_name,
+    "Invalid package name",
+    "Nieprawidłowa nazwa pakietu",
+    "Ungültiger Paketname",
+    "Nombre de paquete no válido"
+);
+message!(
+    cannot_open,
+    "Cannot open Terminal.",
+    "Nie można otworzyć Terminala.",
+    "Terminal lässt sich nicht öffnen.",
+    "No se puede abrir Terminal."
+);
+message!(
+    first_install,
+    "Finish installation in Terminal and click Refresh.",
+    "Dokończ pierwszą instalację w Terminalu i wybierz Odśwież.",
+    "Schließe die Installation im Terminal ab und klicke auf „Aktualisieren“.",
+    "Finaliza la instalación en Terminal y pulsa Actualizar."
+);
+message!(
+    report_error(error),
+    "Invalid Homebrew report ({})",
+    "Nieprawidłowy raport Homebrew ({})",
+    "Ungültiger Homebrew-Bericht ({})",
+    "Informe de Homebrew no válido ({})"
+);
+message!(
+    missing_brew,
+    "Homebrew not found",
+    "Nie znaleziono Homebrew",
+    "Homebrew nicht gefunden",
+    "No se encontró Homebrew"
+);
+message!(
+    brew_error(command),
+    "Command failed: brew {}",
+    "Błąd polecenia brew {}",
+    "Befehl fehlgeschlagen: brew {}",
+    "Falló el comando brew {}"
+);
+message!(
+    no_sparkle,
+    "Sparkle unavailable",
+    "Sparkle niedostępny",
+    "Sparkle nicht verfügbar",
+    "Sparkle no disponible"
+);
+message!(
+    never,
+    "Not checked yet",
+    "jeszcze nie sprawdzano",
+    "Noch nicht geprüft",
+    "Sin comprobar"
+);
+
+// Actions
+message!(
+    search_apps,
+    "Search apps…",
+    "Szukaj aplikacji…",
+    "Apps suchen…",
+    "Buscar apps…"
+);
+message!(
+    search_hint,
+    "Search by app or package name…",
+    "Szukaj po nazwie aplikacji lub pakietu…",
+    "Nach App- oder Paketnamen suchen…",
+    "Buscar por nombre de app o paquete…"
+);
+message!(
+    now,
+    "Update now",
+    "Uaktualnij teraz",
+    "Jetzt updaten",
+    "Actualizar ya"
+);
+message!(
+    ambiguous,
+    "Ambiguous installer version",
+    "Niejednoznaczna wersja instalatora",
+    "Mehrdeutige Installationsversion",
+    "Versión del instalador ambigua"
+);
+
+// The Terminal script asks the same bundle for text so it honors per-app preferences.
+message!(
+    terminal_intro,
+    "Brewbit · Finish Homebrew updates\nIf sudo requests an administrator password, enter it here. The characters will not appear.",
+    "Brewbit · Dokończenie aktualizacji Homebrew\nJeśli sudo poprosi o hasło administratora, wpisz je tutaj. Znaki będą niewidoczne.",
+    "Brewbit · Homebrew-Updates abschließen\nWenn sudo nach dem Administratorpasswort fragt, gib es hier ein. Die Zeichen bleiben unsichtbar.",
+    "Brewbit · Finalizar actualizaciones de Homebrew\nSi sudo solicita la contraseña de administrador, escríbela aquí. Los caracteres no serán visibles."
+);
+message!(
+    terminal_done,
+    "Done. Choose “Check” in Brewbit to refresh the status.",
+    "Gotowe. W menu Brewbit wybierz „Sprawdź”, aby odświeżyć stan.",
+    "Fertig. Wähle „Prüfen“ in Brewbit, um den Status zu aktualisieren.",
+    "Listo. Pulsa «Buscar» en Brewbit para actualizar el estado."
+);
+message!(
+    terminal_failed,
+    "Update failed. Check the messages above.",
+    "Aktualizacja nie powiodła się. Sprawdź komunikaty powyżej.",
+    "Update fehlgeschlagen. Prüfe die Meldungen oben.",
+    "Falló la actualización. Revisa los mensajes anteriores."
+);

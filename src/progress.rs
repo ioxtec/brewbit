@@ -1,4 +1,5 @@
 use crate::brew::{Package, Summary};
+use crate::i18n as tr;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf};
 
@@ -90,9 +91,9 @@ impl Dashboard {
         self.installing = None;
         self.title = title.into();
         self.subtitle = if checking {
-            "Odświeżam dane Homebrew".into()
+            tr::refresh_brew().into()
         } else {
-            "Katalog aplikacji".into()
+            tr::app_catalog().into()
         };
         self.busy = true;
         self.error = false;
@@ -102,7 +103,7 @@ impl Dashboard {
 
     pub fn apply(&mut self, event: Event) {
         match event {
-            Event::Scanning => self.subtitle = "Szukam nowszych wersji…".into(),
+            Event::Scanning => self.subtitle = tr::looking().into(),
             Event::Queue(packages) => {
                 self.queue = packages
                     .into_iter()
@@ -116,22 +117,22 @@ impl Dashboard {
                     })
                     .collect();
                 self.running = true;
-                self.title = "Aktualizowanie".into();
+                self.title = tr::updating().into();
             }
             Event::Step(i, stage) => {
                 if let Some((p, s)) = self.queue.get_mut(i) {
                     *s = stage;
                     let label = match stage {
-                        Stage::Fetching => "Pobieram",
-                        Stage::Installing => "Instaluję",
-                        Stage::Upgrading => "Aktualizuję",
-                        Stage::Failed => "Błąd",
-                        _ => "Przetworzono",
+                        Stage::Fetching => tr::fetching(),
+                        Stage::Installing => tr::installing(),
+                        Stage::Upgrading => tr::upgrading(),
+                        Stage::Failed => tr::error(),
+                        _ => tr::processed(),
                     };
                     self.subtitle = format!("{label} · {}", p.name);
                 }
             }
-            Event::Verifying => self.subtitle = "Sprawdzam zainstalowane wersje…".into(),
+            Event::Verifying => self.subtitle = tr::verifying().into(),
         }
     }
 
@@ -152,7 +153,7 @@ impl Dashboard {
         let s = match result {
             Ok(s) => s,
             Err(e) => {
-                self.title = "Nie udało się sprawdzić".into();
+                self.title = tr::check_failed().into();
                 self.subtitle = e.clone();
                 self.error = true;
                 self.queue.clear();
@@ -181,24 +182,24 @@ impl Dashboard {
             .collect();
         let (_, total) = self.count();
         self.title = if s.needs_admin {
-            "Wymagana autoryzacja".into()
+            tr::auth_required().into()
         } else if s.failed {
-            "Błąd aktualizacji".into()
+            tr::update_failed().into()
         } else if total > 0 {
-            format!("Do aktualizacji: {total}")
+            tr::pending(total)
         } else if !self.queue.is_empty() {
-            "Pozostały blokady wersji".into()
+            tr::pinned_left().into()
         } else {
-            "Wszystko aktualne".into()
+            tr::current().into()
         };
         self.subtitle = if s.deferred {
-            "Instalacja po 10 min bez używania Maca".into()
+            tr::waiting_idle().into()
         } else if s.needs_admin {
-            "Dokończ instalację w Terminalu".into()
+            tr::finish_terminal().into()
         } else if s.failed {
-            "Szczegóły w dzienniku".into()
+            tr::details().into()
         } else {
-            format!("Sprawdzono o {time}")
+            tr::checked(time)
         };
     }
 }

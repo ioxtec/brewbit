@@ -1,3 +1,4 @@
+use crate::i18n as tr;
 use crate::{brew::Trigger, platform, settings, settings::Preferences};
 use crate::{
     brew::{self, Summary},
@@ -225,8 +226,8 @@ impl Controller {
             return;
         }
         let title = match &app {
-            Some(a) => format!("Instaluję {}…", a.name),
-            None => "Odświeżam katalog…".into(),
+            Some(a) => tr::installing_app(&a.name),
+            None => tr::refreshing().into(),
         };
         self.browser().update(true, &title);
         {
@@ -257,12 +258,8 @@ impl Controller {
         state.preview.set(trigger == Trigger::Preview);
         let (tx, rx) = mpsc::channel();
         state.events.replace(Some(rx));
-        state
-            .dashboard
-            .borrow_mut()
-            .begin("Sprawdzam aktualizacje…", true);
-        self.browser()
-            .update(true, "Sprawdzam dostępne aktualizacje…");
+        state.dashboard.borrow_mut().begin(tr::checking(), true);
+        self.browser().update(true, tr::checking_available());
         self.draw();
         state.worker.replace(Some(thread::spawn(move || Work {
             check: Some(brew::check(trigger, prefs, |event| {
@@ -338,8 +335,8 @@ impl Controller {
             .unwrap()
             .join()
             .unwrap_or_else(|_| Work {
-                check: Some(Err("Błąd wątku Homebrew".into())),
-                library: Err("Błąd odczytu katalogu".into()),
+                check: Some(Err(tr::worker_error().into())),
+                library: Err(tr::catalog_error().into()),
                 message: String::new(),
             });
         state.events.take();
@@ -428,30 +425,18 @@ impl Controller {
             }
             menu.addItem(&item);
         };
-        add("Szukaj aplikacji…", Some(sel!(browseApps:)), true);
+        add(tr::search_apps(), Some(sel!(browseApps:)), true);
         let suggestions = self.browser().library.borrow().suggestions;
-        add(
-            &format!("Do przejęcia przez Homebrew ({suggestions})…"),
-            Some(sel!(suggestions:)),
-            true,
-        );
+        add(&tr::adopt_menu(suggestions), Some(sel!(suggestions:)), true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         if self.ivars().dashboard.borrow().admin {
-            add(
-                "Dokończ aktualizacje w Terminalu…",
-                Some(sel!(openTerminal:)),
-                true,
-            );
+            add(tr::terminal_menu(), Some(sel!(openTerminal:)), true);
         }
-        add(
-            "Pomocnik administratora…",
-            Some(sel!(manageInstaller:)),
-            !busy,
-        );
-        add("Ustawienia…", Some(sel!(openSettings:)), !busy);
+        add(tr::helper_menu(), Some(sel!(manageInstaller:)), !busy);
+        add(tr::settings_menu(), Some(sel!(openSettings:)), !busy);
 
         add(
-            "Otwórz dziennik",
+            tr::open_log(),
             Some(sel!(openLog:)),
             brew::log_path().exists(),
         );
@@ -460,7 +445,7 @@ impl Controller {
             .with_file_name("Brewbit-install.log")
             .exists()
         {
-            add("Dziennik instalacji", Some(sel!(installLog:)), true);
+            add(tr::install_log(), Some(sel!(installLog:)), true);
         }
         let updater = &self.ivars().updater;
         menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -471,16 +456,16 @@ impl Controller {
         );
         add(
             if updater.pending() {
-                "Zainstaluj i uruchom ponownie…"
+                tr::restart()
             } else {
-                "Sprawdź aktualizacje Brewbit…"
+                tr::check_self()
             },
             Some(sel!(checkBrewbit:)),
             !busy && updater.can_check(),
         );
-        add("Historia zmian…", Some(sel!(releaseNotes:)), true);
+        add(tr::changes(), Some(sel!(releaseNotes:)), true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        add("Zakończ Brewbit", Some(sel!(terminate:)), !busy);
+        add(tr::quit(), Some(sel!(terminate:)), !busy);
         menu.popUpMenuPositioningItem_atLocation_inView(
             None,
             objc2_foundation::NSPoint::new(0., 0.),
