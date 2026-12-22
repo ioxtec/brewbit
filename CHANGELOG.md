@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- Find the “Uaktualnij teraz” button and its download icon next to the pending update count.
+- See labels and more descriptive tooltips for the menu bar panel's bottom controls.
+- Keep the catalog, check and log buttons in the same positions when updates appear.
+
 ## 0.2.1
 
 - Use the compact menu bar panel to install pending updates immediately or wait until the Mac is idle.
