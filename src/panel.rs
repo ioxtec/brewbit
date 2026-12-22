@@ -203,7 +203,14 @@ impl Panel {
         let section = |n: usize| if n == 0 { 0. } else { SECTION + ROW * n as f64 };
         let body = section(d.queue.len()) + section(history.len());
         let visible = body.min(SECTION + 6. * ROW);
-        let header = if d.busy { 96. } else { 81. };
+        let show_update = !d.busy && !d.admin && total > 0;
+        let header = if d.busy {
+            96.
+        } else if show_update {
+            90.
+        } else {
+            81.
+        };
         let height = header + visible + FOOTER;
         let root = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., WIDTH, height));
         label(
@@ -254,16 +261,50 @@ impl Panel {
         } else {
             icon(&root, rect(13., height - 69., 30., 30.), mark, &tint);
         }
+        let title_width = if show_update {
+            // SAFETY: checkNow: accepts the sender and reuses the manual upgrade path.
+            let now = unsafe {
+                NSButton::buttonWithTitle_target_action(
+                    objc2_foundation::ns_string!("Uaktualnij teraz"),
+                    Some(target),
+                    Some(sel!(checkNow:)),
+                    mtm,
+                )
+            };
+            now.setFont(Some(&NSFont::systemFontOfSize(12.)));
+            if let Some(image) = symbol("arrow.down.to.line") {
+                now.setImage(Some(&image));
+                now.setImagePosition(NSCellImagePosition::ImageLeading);
+            }
+            now.sizeToFit();
+            let size = now.frame().size;
+            let x = WIDTH - 10. - size.width;
+            now.setFrameOrigin(NSPoint::new(x, height - 48. - size.height / 2.));
+            now.setToolTip(Some(objc2_foundation::ns_string!(
+                "Pobierz i zainstaluj dostępne aktualizacje bez czekania na bezczynność"
+            )));
+            root.addSubview(&now);
+            x - 51. - 6.
+        } else if d.running {
+            191.
+        } else {
+            280.
+        };
         label(
             &root,
-            rect(51., height - 55., if d.running { 191. } else { 280. }, 21.),
+            rect(
+                51.,
+                height - if show_update { 59. } else { 55. },
+                title_width,
+                21.,
+            ),
             &d.title,
             15.,
             true,
         );
         label(
             &root,
-            rect(51., height - 73., 280., 18.),
+            rect(51., height - if show_update { 83. } else { 73. }, 280., 18.),
             &d.subtitle,
             12.,
             false,
@@ -394,25 +435,7 @@ impl Panel {
                 true,
             ));
         }
-        let mut available = WIDTH - 16.;
-        if !d.busy && !d.admin && total > 0 {
-            // SAFETY: checkNow: accepts the sender and reuses the manual upgrade path.
-            let now = unsafe {
-                NSButton::buttonWithTitle_target_action(
-                    objc2_foundation::ns_string!("Uaktualnij teraz"),
-                    Some(target),
-                    Some(sel!(checkNow:)),
-                    mtm,
-                )
-            };
-            now.setFrame(rect(WIDTH - 151., 10., 145., 30.));
-            now.setToolTip(Some(objc2_foundation::ns_string!(
-                "Pobierz i zainstaluj dostępne aktualizacje bez czekania na bezczynność"
-            )));
-            root.addSubview(&now);
-            available -= 145.;
-        }
-        let spacing = available / actions.len() as f64;
+        let spacing = (WIDTH - 16.) / actions.len() as f64;
         for (i, (image, caption, tip, action, enabled)) in actions.into_iter().enumerate() {
             let left = 8. + spacing * i as f64;
             let button = icon_button(
