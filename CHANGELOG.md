@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- The menu bar panel now groups footer icons closer to their labels and leaves more space below the divider.
+
 ## 0.2.4
 
 - Restart Brewbit automatically in the background when a signed update is ready and Brewbit is free. Saved idle preferences are preserved.

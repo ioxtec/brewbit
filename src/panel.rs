@@ -523,7 +523,7 @@ impl Panel {
             let button = icon_button(
                 &root,
                 target,
-                rect(left, 3., spacing, FOOTER - 10.),
+                rect(left, 8., spacing, 32.),
                 image,
                 tip,
                 action,
