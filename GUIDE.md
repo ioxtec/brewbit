@@ -24,8 +24,13 @@ on the feed and archive before extraction. No GitHub login is needed.
 The More menu offers manual checks, the installed version and release history.
 Settings controls automatic updates and the ten-minute inactivity requirement.
 
-An automatic restart waits for Brewbit's Homebrew work to finish. Explicit
-installation skips the inactivity check. Sparkle can also install a staged
+By default Brewbit restarts in the background once it finishes its work and
+you are no longer interacting with its panel or windows. The restart check
+runs every 30 seconds while an update is staged. Existing preferences for
+ten minutes of inactivity are preserved.
+
+Click **Update** next to Brewbit in the panel to restart without waiting for
+inactivity. If a task is running, Brewbit finishes it first. Sparkle can also install a staged
 update when you quit. macOS may request authorization for protected locations.
 Self-updates do not install or replace the optional system service.
 

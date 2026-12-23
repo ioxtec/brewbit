@@ -25,11 +25,19 @@ pub fn version() -> String {
 }
 
 pub fn idle_only() -> bool {
-    !NSUserDefaults::standardUserDefaults().boolForKey(ns_string!("RestartWhileActive"))
+    let defaults = NSUserDefaults::standardUserDefaults();
+    let key = ns_string!("RestartWhileActive");
+    // Preserve saved choices. New installations can restart while the Mac is in use.
+    defaults.objectForKey(key).is_some() && !defaults.boolForKey(key)
 }
 
-fn ready(busy: bool, manual: bool, automatic: bool, idle_only: bool, idle: bool) -> bool {
-    !busy && (manual || (automatic && (!idle_only || idle)))
+fn automatic_restart_allowed(
+    enabled: bool,
+    interacting: bool,
+    wait_for_idle: bool,
+    idle: bool,
+) -> bool {
+    enabled && !interacting && (!wait_for_idle || idle)
 }
 
 impl Updater {
@@ -131,13 +139,23 @@ impl Updater {
         self.pending.borrow().is_some()
     }
 
+    pub fn restart_requested(&self) -> bool {
+        self.pending() && self.manual.get()
+    }
+
+    pub fn install_pending(&self, busy: bool) {
+        if self.pending() {
+            self.manual.set(true);
+            self.resume(busy, false);
+        }
+    }
+
     pub fn check(&self) {
         if !self.can_check() {
             return;
         }
         if self.pending() {
-            self.manual.set(true);
-            self.resume(false);
+            self.install_pending(false);
         } else if let Some(u) = self.engine() {
             // SAFETY: Called on the main thread in response to a menu action.
             unsafe {
@@ -156,12 +174,14 @@ impl Updater {
         self.restarting.set(false);
     }
 
-    pub fn resume(&self, busy: bool) {
-        if !self.pending()
-            || !ready(
-                busy,
-                self.manual.get(),
+    pub fn resume(&self, busy: bool, interacting: bool) {
+        if !self.pending() || busy {
+            return;
+        }
+        if !self.manual.get()
+            && !automatic_restart_allowed(
                 self.enabled(),
+                interacting,
                 idle_only(),
                 crate::platform::idle(),
             )
@@ -178,17 +198,54 @@ impl Updater {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::rc::Rc;
+
     #[test]
-    fn background_updates_wait_for_inactivity_and_permission() {
-        assert!(!ready(false, false, true, true, false));
-        assert!(ready(false, false, true, true, true));
-        assert!(ready(false, false, true, false, false));
-        assert!(!ready(false, false, false, false, true));
+    fn background_updates_respect_activity_and_preferences() {
+        assert!(automatic_restart_allowed(true, false, false, false));
+        assert!(!automatic_restart_allowed(true, true, false, true));
+        assert!(!automatic_restart_allowed(true, false, true, false));
+        assert!(automatic_restart_allowed(true, false, true, true));
+        assert!(!automatic_restart_allowed(false, false, false, true));
     }
+
     #[test]
-    fn manual_restart_still_respects_active_work() {
-        assert!(!ready(true, true, true, false, true));
-        assert!(!ready(true, false, true, true, true));
-        assert!(ready(false, true, false, true, false));
+    fn manual_restart_is_immediate_when_free() {
+        let updater = Updater::default();
+        let handler = RcBlock::new(|| {});
+        updater.defer(&handler, false);
+        updater.install_pending(false);
+        assert!(updater.restarting());
+        assert!(!updater.pending());
+    }
+
+    #[test]
+    fn install_click_waits_for_work_and_only_runs_once() {
+        let updater = Updater::default();
+        let calls = Rc::new(Cell::new(0));
+        let counter = calls.clone();
+        let handler = RcBlock::new(move || counter.set(counter.get() + 1));
+        updater.defer(&handler, false);
+        updater.resume(false, true);
+        assert!(updater.pending());
+        updater.install_pending(true);
+        assert!(updater.restart_requested());
+        assert_eq!(calls.get(), 0);
+        updater.resume(false, false);
+        updater.resume(false, false);
+        assert_eq!(calls.get(), 1);
+        assert!(updater.restarting());
+        assert!(!updater.pending());
+    }
+
+    #[test]
+    fn aborted_update_cannot_be_restarted_by_stale_click() {
+        let updater = Updater::default();
+        let handler = RcBlock::new(|| {});
+        updater.defer(&handler, false);
+        updater.reset();
+        updater.install_pending(false);
+        assert!(!updater.restarting());
+        assert!(!updater.pending());
     }
 }

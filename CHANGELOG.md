@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4
+
+- Restart Brewbit automatically in the background when a signed update is ready and Brewbit is free. Saved idle preferences are preserved.
+- Click Update next to Brewbit to install a downloaded update. Running Homebrew tasks finish before the restart.
+- Dismiss the menu bar panel by clicking the desktop or another app.
+- Find illustrated setup instructions and a local macOS installer builder in the repository.
+
 ## 0.2.3
 
 - Use Brewbit in English, Polish, German or Spanish. The interface follows your macOS language preferences.

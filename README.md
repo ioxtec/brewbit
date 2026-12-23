@@ -24,6 +24,12 @@ Brewbit checks at launch and every six hours by default. Change the interval in 
 
 Want to check before a meeting? **Check** refreshes the list without installing anything. **Update now** starts the upgrade immediately.
 
+## Keep Brewbit up to date
+
+Brewbit can update itself in the background. When a download is ready,
+click **Update** beside the app name to restart after any current work finishes.
+Click outside the panel to dismiss it.
+
 ## Find your next app
 
 Search the Homebrew catalog by app name, see what’s installed and review apps you already own under **To adopt**. You decide which ones to bring under Homebrew management. Homebrew checks compatibility before taking over.

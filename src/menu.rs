@@ -38,6 +38,7 @@ type Worker = JoinHandle<Work>;
 
 struct State {
     updater: crate::updater::Updater,
+    retry_scheduled: Cell<bool>,
     status: Retained<NSStatusItem>,
     panel: Panel,
     dashboard: RefCell<Dashboard>,
@@ -145,11 +146,21 @@ define_class!(
             let _ = Command::new("/usr/bin/open").arg(brew::log_path()).status();
         }
 
+        #[unsafe(method(installBrewbit:))]
+        fn install_brewbit(&self, _sender: &AnyObject) {
+            let state = self.ivars();
+            state.panel.close();
+            let busy = state.worker.borrow().is_some();
+            state.updater.install_pending(busy);
+            self.draw();
+        }
+
         #[unsafe(method(checkBrewbit:))]
         fn check_brewbit(&self, _sender: &AnyObject) {
             self.ivars().panel.close();
             if self.ivars().worker.borrow().is_none() {
                 self.ivars().updater.check();
+                self.draw();
             }
         }
 
@@ -161,6 +172,7 @@ define_class!(
         #[unsafe(method(updater:willInstallUpdateOnQuit:immediateInstallationBlock:))]
         fn on_download(&self, _updater: &AnyObject, _item: &AnyObject, handler: &block2::Block<dyn Fn()>) -> bool {
             self.ivars().updater.defer(handler, false);
+            self.draw();
             self.retry_restart();
             true
         }
@@ -173,6 +185,7 @@ define_class!(
                 false
             } else {
                 state.updater.defer(handler, true);
+                self.draw();
                 self.retry_restart();
                 true
             }
@@ -181,12 +194,20 @@ define_class!(
         #[unsafe(method(updater:didAbortWithError:))]
         fn aborted(&self, _updater: &AnyObject, _error: &AnyObject) {
             self.ivars().updater.reset();
+            self.draw();
         }
 
         #[unsafe(method(resumeUpdate:))]
         fn resume_update(&self, _timer: &NSTimer) {
             let state = self.ivars();
-            state.updater.resume(state.worker.borrow().is_some());
+            state.retry_scheduled.set(false);
+            if !state.updater.pending() {
+                return;
+            }
+            let app = NSApplication::sharedApplication(self.mtm());
+            let interacting = state.panel.popover().isShown() || app.keyWindow().is_some() || app.modalWindow().is_some();
+            let busy = state.worker.borrow().is_some();
+            state.updater.resume(busy, interacting);
             if state.updater.pending() {
                 self.retry_restart();
             }
@@ -201,6 +222,9 @@ define_class!(
 
 impl Controller {
     fn retry_restart(&self) {
+        if self.ivars().retry_scheduled.replace(true) {
+            return;
+        }
         // SAFETY: A one-shot main run loop timer retains its target until it fires.
         unsafe {
             NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
@@ -278,8 +302,13 @@ impl Controller {
 
     fn draw(&self) {
         let s = self.ivars();
-        s.panel
-            .render(self, &s.status, &s.dashboard.borrow(), self.browser());
+        s.panel.render(
+            self,
+            &s.status,
+            &s.dashboard.borrow(),
+            self.browser(),
+            &s.updater,
+        );
     }
 
     fn receive(&self) {
@@ -404,6 +433,9 @@ impl Controller {
                 }
             }
         }
+        if state.updater.restart_requested() {
+            state.updater.resume(false, false);
+        }
         self.draw();
         if fresh && state.dashboard.borrow().admin && Preferences::load().open_terminal {
             settings::open_terminal(self.mtm());
@@ -485,6 +517,7 @@ pub fn run(verify: bool) {
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let obj = Controller::alloc(mtm).set_ivars(State {
         updater: Default::default(),
+        retry_scheduled: Cell::new(false),
         panel: Panel::new(mtm),
         dashboard: RefCell::new(Dashboard {
             history: History::load(),

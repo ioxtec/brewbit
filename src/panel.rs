@@ -217,6 +217,7 @@ impl Panel {
         status: &NSStatusItem,
         d: &Dashboard,
         browser: &Browser,
+        updater: &crate::updater::Updater,
     ) {
         let mtm = self.popover.mtm();
         let (done, total) = d.count();
@@ -272,11 +273,38 @@ impl Panel {
         let root = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., WIDTH, height));
         label(
             &root,
-            rect(13., height - 27., 140., 20.),
+            rect(13., height - 27., 65., 20.),
             "Brewbit",
             14.,
             true,
         );
+        if updater.pending() {
+            // SAFETY: installBrewbit: is implemented by the owning menu controller.
+            let badge = unsafe {
+                NSButton::buttonWithTitle_target_action(
+                    &NSString::from_str(tr::update_badge()),
+                    Some(target),
+                    Some(sel!(installBrewbit:)),
+                    mtm,
+                )
+            };
+            badge.setControlSize(NSControlSize::Small);
+            badge.setFont(Some(&NSFont::boldSystemFontOfSize(11.)));
+            badge.setBezelColor(Some(&NSColor::controlAccentColor()));
+            badge.sizeToFit();
+            let size = badge.frame().size;
+            badge.setFrameOrigin(NSPoint::new(78., height - 17. - size.height / 2.));
+            let queued = updater.restart_requested();
+            let hint = NSString::from_str(if queued {
+                tr::queued_restart()
+            } else {
+                tr::update_hint()
+            });
+            badge.setEnabled(!queued);
+            badge.setToolTip(Some(&hint));
+            badge.setAccessibilityLabel(Some(&hint));
+            root.addSubview(&badge);
+        }
         for (x, name, tip, action) in [
             (
                 WIDTH - 70.,
