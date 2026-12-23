@@ -901,3 +901,25 @@ message!(
     "Update fehlgeschlagen. Prüfe die Meldungen oben.",
     "Falló la actualización. Revisa los mensajes anteriores."
 );
+
+message!(
+    update_badge,
+    "Update",
+    "Aktualizacja",
+    "Update",
+    "Actualizar"
+);
+message!(
+    update_hint,
+    "Install the downloaded Brewbit update and restart Brewbit",
+    "Zainstaluj pobraną aktualizację i uruchom Brewbit ponownie",
+    "Geladenes Update installieren und Brewbit neu starten",
+    "Instalar la actualización descargada y reiniciar Brewbit"
+);
+message!(
+    queued_restart,
+    "Brewbit will restart once the current task finishes",
+    "Brewbit uruchomi się ponownie po zakończeniu bieżącego zadania",
+    "Brewbit startet nach Abschluss der Aufgabe neu",
+    "Brewbit se reiniciará cuando finalice la tarea actual"
+);

@@ -1,176 +1,51 @@
+<div align="center">
+
 # Brewbit
 
-Brewbit is a Rust menu bar app for macOS 14+ with a native AppKit interface in Polish.
-Track pending updates, watch per-package progress and review recently installed versions.
-Hover over the toolbar icons to see their actions.
+**See what needs updating on your Mac. Let Homebrew handle it when you step away.**
 
-## Download
+[Download Brewbit for Apple Silicon](https://github.com/ioxtec/brewbit/releases/latest) · [Installation](#get-started) · [Full guide](GUIDE.md)
 
-[Get the latest release](https://github.com/ioxtec/brewbit/releases/latest) for Apple Silicon.
-Install Homebrew in /opt/homebrew or /usr/local. The catalog expects Homebrew 7.
-Download the ZIP and its matching .sha256 file into the same folder and run
-`shasum -a 256 -c Brewbit-*.zip.sha256` there. Extract Brewbit.app and move it to Applications.
+macOS 14 or later · Homebrew · English, Polish, German and Spanish
 
-The app is ad hoc signed. The optional helper packages are unsigned.
-These builds lack Developer ID signing and Apple notarization. Gatekeeper may block
-them. You can also review the source and build locally.
+</div>
 
-## Updating Brewbit
+<p align="center">
+  <img src="assets/screenshots/updates.png" width="406" alt="Brewbit menu bar panel showing Firefox being verified, Obsidian downloading and Blender waiting">
+</p>
 
-Install 0.2.0 manually once if upgrading from 0.1.0. Use a stable location
-writable by your account, such as ~/Applications. Sparkle checks GitHub Releases
-every six hours by default, independently of Homebrew. It checks signatures
-on the feed and archive before extraction. No GitHub login is needed.
-The More menu offers manual checks, the installed version and release history.
-Settings controls automatic updates and the ten-minute inactivity requirement.
+## Know what changed
 
-An automatic restart waits for Brewbit's Homebrew work to finish. Explicit
-installation skips the inactivity check. Sparkle can also install a staged
-update when you quit. macOS may request authorization for protected locations.
-Self-updates do not install or replace the optional system service.
+Open Brewbit from the menu bar to see which packages are waiting, which are downloading and which have finished. The last verified updates stay visible after a restart, with the old and new versions side by side.
 
-## Build from source
+## Choose a quiet moment
 
-Install stable Rust (edition 2024) and Apple command line tools.
+Brewbit checks at launch and every six hours by default. Change the interval in **Settings**, or let automatic installation wait until your Mac has been idle for ten minutes.
 
-- `./script/build_and_run.sh --build` creates a locally signed dist/Brewbit.app.
-- `./script/build_and_run.sh --verify` initializes the settings controls and runs
-  one read-only package check against local Homebrew metadata, then exits.
-- `./script/build_and_run.sh` builds and launches automatic updates.
-- `cargo test --workspace` exercises the scheduling and upgrade logic with simulated input.
+Want to check before a meeting? **Check** refreshes the list without installing anything. **Update now** starts the upgrade immediately.
 
-Quit Brewbit before rebuilding. Select “Ustawienia…” to change the check interval
-(1, 3, 6, 12 or 24 hours), automatic installation, idle gating, self-updating
-casks, login at startup or interactive authorization. Login at startup is opt-in
-via SMAppService. Keep the bundle at a stable path and check Login Items in
-System Settings after moving or rebuilding a locally signed copy.
+## Keep Brewbit up to date
 
-## Catalog and migration
+Brewbit can update itself in the background. When a download is ready,
+click **Update** beside the app name to restart after any current work finishes.
+Click outside the panel to dismiss it.
 
-All three browser tabs scroll continuously. The list reuses seven rows, including
-partially visible entries, and requests artwork only for the visible results.
-Changing the search or tab returns to the top. Refreshing preserves the offset.
-The house icon opens the catalog website in the default browser. The play
-icon opens the matching local app. Each shortcut appears only when its
-destination is available.
+## Find your next app
 
-The update panel and browser use Finder icons for matching local app bundles.
-Common formulae use bundled project logos (see assets/NOTICE.txt). Other
-command-line packages retain the terminal symbol.
-For visible catalog entries that are available to install, Brewbit requests
-256 px PNG icons from [CaskFlow](https://github.com/alielsokary/CaskFlow)
-on raw.githubusercontent.com. GitHub receives the cask token in the URL.
-The search query and installed app list stay local. Disable online icons in
-Settings to use only local icons and placeholders. Icons are cached in memory.
+Search the Homebrew catalog by app name, see what’s installed and review apps you already own under **To adopt**. You decide which ones to bring under Homebrew management. Homebrew checks compatibility before taking over.
 
+<p align="center">
+  <img src="assets/screenshots/catalog.png" width="686" alt="Brewbit catalog with search, installed apps and an option to bring IINA under Homebrew management">
+</p>
 
-“Szukaj aplikacji…” searches Homebrew casks locally by token and display name.
-“Zainstalowane” is refreshed from `brew list --cask` after a check, on opening the
-browser, after installing, or on demand. New casks enter the update cycle without a
-separate registration step. The browser reads the Homebrew 7 signed packages cache
-in the default Homebrew cache or HOMEBREW_CACHE. If Homebrew changes the cache
-format or signing key the browser fails closed. Use `brewbit --check-catalog` to
-diagnose the index and see migration candidates.
+*Screenshots use sample apps and versions.*
 
-“Do przejęcia” matches top-level bundles in /Applications and ~/Applications by
-artifact name. It excludes duplicate, symlinked, store-receipted and already managed
-applications. A suggestion does not establish where the app was downloaded.
-Only after confirmation does Brewbit request `brew install --cask --adopt` with
-the original directory. Homebrew checks compatibility. No forced replacement is
-requested. Initial installs that need sudo can open Terminal for interactive
-authorization. The last installation log is ~/Library/Logs/Brewbit-install.log.
+## Get started
 
-## Scheduled updates
+1. You’ll need an Apple Silicon Mac running macOS 14 or later with [Homebrew](https://brew.sh/). The app catalog requires Homebrew 7.
+2. [Download the latest release](https://github.com/ioxtec/brewbit/releases/latest) and follow the [verification and installation steps](GUIDE.md#download).
+3. Open Brewbit from Applications and choose **Settings** to set your update preferences.
 
-Checks run at launch and every six hours by default while Brewbit runs.
-Brewbit calls brew update and brew outdated --json --greedy. Homebrew checks
-self-updating casks and can download unversioned casks to compare checksums.
-Pinned packages remain pinned. Disabled packages cannot be upgraded.
+**Before installing** — Brewbit is ad hoc signed and has not been notarized by Apple. The optional helper packages are unsigned. Gatekeeper may block installation.
 
-If updates are available, Brewbit waits for ten minutes without session input,
-checking once per minute. At that point it refreshes metadata, checks idle
-time again and upgrades formulae and selected casks separately. The Mac must be awake. Starting
-to use it during installation does not interrupt an upgrade. “Odśwież listę aktualizacji” refreshes the list without installing packages. “Uaktualnij teraz” runs
-the upgrade immediately, bypassing idle and automatic-install preferences.
-The menu bar icon keeps a fixed width. Its tooltip and the open panel show
-the number of processed packages, including failed attempts.
-Each package is processed individually, then Homebrew checks the results.
-The last verified batch stays separate from pending updates across relaunches
-in ~/Library/Application Support/Brewbit/last-updates.json.
-A second scan reports outstanding updates. Disabling self-updating casks
-uses --greedy-latest instead. The last run is in ~/Library/Logs/Brewbit.log.
-Verification uses ~/Library/Logs/Brewbit-verify.log.
-
-## Optional macOS installer service
-
-Install while signed in to the desktop account that will use Brewbit.
-Setup binds the service to the active console UID (501 or higher) at installation.
-The embedded executable uses an ad hoc signature and the hardened runtime.
-
-In “Pomocnik administratora…” open the setup package and approve it in the
-macOS Installer. The package installs a root-owned launchd job and executable
-under /Library/LaunchDaemons and /Library/PrivilegedHelperTools respectively,
-both named local.hoxim.brewbit.installer. The system starts the job on demand
-for a local Unix socket. Version 1 users can approve the version 2 update in the same menu.
-Use the menu to remove version 2 before deleting Brewbit or reassigning the account UID. Rebuilding the
-app does not replace the installed service. Confirm connectivity with
-`dist/Brewbit.app/Contents/MacOS/brewbit --check-helper`.
-
-### Scope and trust
-
-The client fetches the Homebrew artifact and mounts disk images as the user.
-The service accepts requests from **any process running under the numeric UID
-selected at installation**. It receives package bytes and either a pinned product index or a signed
-catalog with a cask token. It accepts no commands or paths. The service copies up to 1 GiB into a private
-directory, requires a notarized Developer ID Installer with the expected
-publisher, validates the single component receipt ID and requires a version
-newer than the existing macOS receipt. Installation runs vendor scripts as
-root. The service trusts those publishers and macOS package assessment.
-It never invokes Homebrew, requests passwords or changes sudoers.
-
-Version 2 validates the Homebrew PS512 signature using the public key from
-[Homebrew](https://github.com/Homebrew/brew/blob/main/Library/Homebrew/api/homebrew-1.pem)
-independently in the service. Dynamic requests require a catalog issued within
-48 hours, a simple HTTPS .pkg cask, a matching SHA-256, one exact installed receipt,
-a matching numeric release, and an existing root-owned app under /Applications
-with a verified Apple-anchored signature from the same Team ID. The service
-authorizes eligible upgrades by signed metadata and installed receipt. It does
-not trust local Caskroom files as evidence of publisher identity. Any process
-on the authorized account can request an eligible upgrade even outside the UI.
-Multi-component, script and disk-image installers are outside this dynamic policy.
-
-The original pinned exceptions in installer/src/lib.rs cover
-Tailscale standalone, NordVPN, AdGuard, Synology Drive 4.x and Temurin JDK 27.
-A change of signer, package layout, receipt, unsupported version format or
-same-version rebuild can require manual review. Other products use Homebrew.
-Homebrew can continue to report the old Caskroom version after a direct vendor
-install. Brewbit checks macOS receipts on subsequent scans and leaves Homebrew
-metadata untouched. A separate bulk brew upgrade may reinstall such a cask.
-
-For a non-installing validation run, first cache the five casks with brew fetch,
-then run `./script/audit_packages.sh`. This checks the artifacts as the user.
-It also verifies that Tailscale fails the NordVPN publisher check.
-
-## Interactive fallback
-
-If sudo requires an interactive terminal, use “Autoryzuj…”.
-The bundled Upgrade.command retries the upgrade as the current user. Only sudo
-prompts for authentication. Brewbit never reads or stores passwords. You can
-opt into opening Terminal automatically on authentication failures. After the
-command finishes, use “Odśwież listę aktualizacji” or wait for the next scheduled check.
-
-## Releases
-
-A push to main runs formatting checks, tests and Clippy on a standard macOS
-GitHub Actions runner. It publishes the verified ZIP, SHA-256 checksum and signed appcast.xml together.
-The app bundles Sparkle from a checksum-pinned upstream release. The Actions
-secret SPARKLE_PRIVATE_KEY must match SUPublicEDKey in script/Info.plist.
-Keep the signing key backed up securely. Losing it can require a manual reinstall.
-Sparkle compares CFBundleVersion (commit count on the full main history).
-Keep release history linear and use a full checkout for release builds.
-The Cargo package version is the minimum release version. Each new commit
-released after that increments the patch number unless the manifest specifies
-a higher version. The Git tag and bundle contain the released version.
-Add a matching `## X.Y.Z` section to CHANGELOG.md for curated notes.
-Otherwise the workflow lists commit subjects since the previous release.
-Run `./script/archive.sh` on Apple Silicon to build a local preview.
+[Updating from 0.1.0](GUIDE.md#updating-brewbit) · [How scheduling works](GUIDE.md#scheduled-updates) · [Optional installer service](GUIDE.md#optional-macos-installer-service)

@@ -5,9 +5,11 @@ use crate::{
     icons::icon_button,
     progress::{Dashboard, Stage},
 };
+use block2::RcBlock;
 use objc2::{AnyThread, MainThreadOnly, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{MainThreadMarker, NSData, NSPoint, NSRect, NSRectEdge, NSSize, NSString};
+use std::{cell::RefCell, ptr::NonNull};
 
 const WIDTH: f64 = 344.;
 const ROW: f64 = 37.;
@@ -131,11 +133,37 @@ fn menu_cup() -> Option<Retained<NSImage>> {
     Some(image)
 }
 
+struct OutsideClickMonitor(Retained<AnyObject>);
+
+impl OutsideClickMonitor {
+    fn start(popover: &NSPopover) -> Option<Self> {
+        // AppKit sends global monitors only events destined for other apps.
+        // Our own status button and panel keep their normal click handling.
+        let weak = objc2::rc::Weak::new(popover);
+        let dismiss = RcBlock::new(move |_: NonNull<NSEvent>| {
+            if let Some(panel) = weak.load() {
+                panel.close();
+            }
+        });
+        let clicks =
+            NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown;
+        NSEvent::addGlobalMonitorForEventsMatchingMask_handler(clicks, &dismiss).map(Self)
+    }
+}
+
+impl Drop for OutsideClickMonitor {
+    fn drop(&mut self) {
+        // SAFETY: This token comes from AppKit and is removed exactly once.
+        unsafe { NSEvent::removeMonitor(&self.0) };
+    }
+}
+
 pub struct Panel {
+    outside_click: RefCell<Option<OutsideClickMonitor>>,
     mug: Option<Retained<NSImage>>,
     popover: Retained<NSPopover>,
     host: Retained<NSView>,
-    child: std::cell::RefCell<Option<Retained<NSView>>>,
+    child: RefCell<Option<Retained<NSView>>>,
 }
 
 impl Panel {
@@ -147,11 +175,20 @@ impl Panel {
         popover.setBehavior(NSPopoverBehavior::Transient);
         popover.setContentViewController(Some(&controller));
         Self {
+            outside_click: RefCell::default(),
             mug: menu_cup(),
             popover,
             host,
             child: Default::default(),
         }
+    }
+
+    pub fn popover(&self) -> &NSPopover {
+        &self.popover
+    }
+
+    pub fn stop_monitoring(&self) {
+        self.outside_click.take();
     }
 
     pub fn close(&self) {
@@ -167,6 +204,10 @@ impl Panel {
                 &button,
                 NSRectEdge::MinY,
             );
+            if self.popover.isShown() {
+                self.outside_click
+                    .replace(OutsideClickMonitor::start(&self.popover));
+            }
         }
     }
 
@@ -176,6 +217,7 @@ impl Panel {
         status: &NSStatusItem,
         d: &Dashboard,
         browser: &Browser,
+        updater: &crate::updater::Updater,
     ) {
         let mtm = self.popover.mtm();
         let (done, total) = d.count();
@@ -231,11 +273,38 @@ impl Panel {
         let root = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., WIDTH, height));
         label(
             &root,
-            rect(13., height - 27., 140., 20.),
+            rect(13., height - 27., 65., 20.),
             "Brewbit",
             14.,
             true,
         );
+        if updater.pending() {
+            // SAFETY: installBrewbit: is implemented by the owning menu controller.
+            let badge = unsafe {
+                NSButton::buttonWithTitle_target_action(
+                    &NSString::from_str(tr::update_badge()),
+                    Some(target),
+                    Some(sel!(installBrewbit:)),
+                    mtm,
+                )
+            };
+            badge.setControlSize(NSControlSize::Small);
+            badge.setFont(Some(&NSFont::boldSystemFontOfSize(11.)));
+            badge.setBezelColor(Some(&NSColor::controlAccentColor()));
+            badge.sizeToFit();
+            let size = badge.frame().size;
+            badge.setFrameOrigin(NSPoint::new(78., height - 17. - size.height / 2.));
+            let queued = updater.restart_requested();
+            let hint = NSString::from_str(if queued {
+                tr::queued_restart()
+            } else {
+                tr::update_hint()
+            });
+            badge.setEnabled(!queued);
+            badge.setToolTip(Some(&hint));
+            badge.setAccessibilityLabel(Some(&hint));
+            root.addSubview(&badge);
+        }
         for (x, name, tip, action) in [
             (
                 WIDTH - 70.,
