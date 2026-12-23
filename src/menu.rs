@@ -17,9 +17,9 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSButton, NSMenu, NSMenuItem,
-    NSSquareStatusItemLength, NSStatusBar, NSStatusItem,
+    NSPopoverWillCloseNotification, NSSquareStatusItemLength, NSStatusBar, NSStatusItem,
 };
-use objc2_foundation::{MainThreadMarker, NSObject, NSString, NSTimer};
+use objc2_foundation::{MainThreadMarker, NSNotificationCenter, NSObject, NSString, NSTimer};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     process::Command,
@@ -62,6 +62,11 @@ define_class!(
     struct Controller;
 
     impl Controller {
+        #[unsafe(method(panelWillClose:))]
+        fn panel_will_close(&self, _notification: &AnyObject) {
+            self.ivars().panel.stop_monitoring();
+        }
+
         #[unsafe(method(togglePanel:))]
         fn toggle(&self,_sender:&AnyObject){ self.ivars().panel.toggle(&self.ivars().status); }
 
@@ -499,6 +504,15 @@ pub fn run(verify: bool) {
     });
     // SAFETY: Initialize NSObject exactly once and use a matching NSTimer selector.
     let controller: Retained<Controller> = unsafe { msg_send![super(obj), init] };
+    // SAFETY: The controller owns the popover and accepts one notification argument.
+    unsafe {
+        NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+            &controller,
+            sel!(panelWillClose:),
+            Some(NSPopoverWillCloseNotification),
+            Some(controller.ivars().panel.popover()),
+        );
+    }
     // SAFETY: The controller outlives the status button and accepts the sender argument.
     let status = &controller.ivars().status;
     if let Some(button) = status.button(mtm) {
