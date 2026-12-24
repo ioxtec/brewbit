@@ -39,7 +39,20 @@ impl Task {
                 .map(Preview::Groups),
             Self::Inspect(app) => uninstall::Plan::scan(app).map(Box::new).map(Preview::App),
             Self::Clean(group) => group.apply().map(Preview::Finished),
-            Self::Remove(plan) => plan.apply().map(Preview::Finished),
+            Self::Remove(plan) => {
+                let start = std::time::Instant::now();
+                let name = plan.app.token.clone();
+                let result = plan.apply();
+                crate::activity::Entry::new(
+                    crate::activity::Kind::Remove,
+                    &name,
+                    "",
+                    start,
+                    result.is_ok(),
+                )
+                .save();
+                result.map(Preview::Finished)
+            }
         }
     }
 }

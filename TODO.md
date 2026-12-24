@@ -26,7 +26,7 @@
 - [x] Explain which settings and user data are excluded.
 
 ## 0.7.0 — History
-- [ ] Record versions, durations, failures and reclaimed space. Summarize the last 30 days.
+- [x] Record versions, durations, failures and reclaimed space. Summarize the last 30 days.
 
 ## 0.8.0 — Security
 - [ ] Flag known vulnerabilities, abandoned, deprecated or disabled packages and signature issues.

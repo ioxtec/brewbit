@@ -80,6 +80,16 @@ from explicit requirements or download naming, not a complete list of all
 architectures offered by the publisher. Online metadata is for display only.
 Install and adoption still require confirmation and use Homebrew.
 
+## History and statistics
+
+Open **More → History and statistics** for a rolling 30-day view. **Failures** filters the list while the four totals still describe the entire period. The most recent operation appears first. Hover over truncated labels to read the full text.
+
+History starts with 0.7.0. It covers Homebrew package updates attempted by Brewbit, failed checks, catalog installs and adoptions, migration installs, uninstalls and Smart Clean. An update counts as successful after its command succeeds and the follow-up scan no longer lists it. Failed verification and handoffs to Terminal are unverified. Skipped packages, successful scans, Sparkle updates and external commands are excluded. Time is summed across recorded operations, including failed attempts.
+
+Reclaimed space is approximate. It uses Homebrew's cleanup summary, the measured size of unused dependencies before successful removal and the sizes of deleted downloads. Missing measurements and files moved to Trash do not add to the total.
+
+Brewbit stores metadata locally in `~/Library/Application Support/Brewbit/activity.json`. It discards entries older than 30 days on the next write. The ledger contains no raw command output and is excluded from Brewfile exports.
+
 ## Moving to another Mac
 
 Choose **More → Move packages to another Mac → Export Brewfile**. Save the file in iCloud Drive (suggested when available) or another folder. Wait for sync or transfer the file yourself.

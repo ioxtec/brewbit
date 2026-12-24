@@ -1,9 +1,11 @@
+use crate::activity::{self, Entry, Kind, Status};
 use crate::i18n as tr;
 use crate::progress::{Event, Stage};
 use crate::{catalog::SignedIndex, managed};
 use crate::{platform, settings::Preferences};
 use brewbit_installer::{Product, product};
 use serde::{Deserialize, Serialize};
+use std::time::Instant;
 use std::{
     env,
     fs::{self, File},
@@ -267,6 +269,7 @@ fn upgrade_one(
 }
 
 fn cycle_with_index(
+    attempts: &mut Vec<(Entry, bool)>,
     load_index: impl FnOnce() -> Option<SignedIndex>,
     mut send: impl FnMut(Event),
     plan: Plan,
@@ -308,6 +311,7 @@ fn cycle_with_index(
             send(Event::Step(index, Stage::Running));
             continue;
         }
+        let start = Instant::now();
         let result = upgrade_one(plan, p, dynamic, &mut run, |stage| {
             send(Event::Step(index, stage))
         });
@@ -317,9 +321,16 @@ fn cycle_with_index(
                 send(Event::Step(index, Stage::Running));
                 continue;
             }
+            attempts.push((
+                Entry::new(Kind::Update, &p.name, &p.versions(), start, false),
+                p.cask,
+            ));
             installer_errors.push(format!("{} — {}", p.name, e));
             send(Event::Step(index, Stage::Failed));
         } else {
+            let mut entry = Entry::new(Kind::Update, &p.name, &p.versions(), start, true);
+            entry.status = Status::Unverified;
+            attempts.push((entry, p.cask));
             send(Event::Step(index, Stage::Processed));
         }
     }
@@ -332,6 +343,18 @@ fn cycle_with_index(
         }
     }
     let running = remaining.iter().any(|p| !p.waiting_for.is_empty());
+    for (entry, cask) in attempts.iter_mut() {
+        if entry.status == Status::Unverified {
+            entry.status = if remaining
+                .iter()
+                .any(|r| r.name == entry.name && r.cask == *cask)
+            {
+                Status::Failed
+            } else {
+                Status::Success
+            };
+        }
+    }
     let updated = before
         .into_iter()
         .filter(|p| {
@@ -433,7 +456,10 @@ pub fn check(
     let mut log = File::create(path).map_err(io_error)?;
     let mut needs_admin = false;
     let mut failures = Vec::new();
+    let mut attempts = Vec::new();
+    let start = Instant::now();
     let mut result = cycle_with_index(
+        &mut attempts,
         || SignedIndex::load().ok(),
         send,
         Plan {
@@ -463,6 +489,17 @@ pub fn check(
             Ok(output.stdout)
         },
     );
+    if trigger != Trigger::Verify {
+        let mut entries: Vec<_> = attempts.into_iter().map(|(entry, _)| entry).collect();
+        if result.is_err() {
+            let mut check = Entry::new(Kind::Check, "", "", start, false);
+            check.millis = check
+                .millis
+                .saturating_sub(entries.iter().map(|e| e.millis).sum());
+            entries.push(check);
+        }
+        activity::record(entries);
+    }
     if let Ok(summary) = &result {
         for error in &summary.installer_errors {
             writeln!(log, "Installer: {error}").map_err(io_error)?;
@@ -544,7 +581,7 @@ mod tests {
         idle: impl FnOnce() -> bool,
         run: impl FnMut(&[&str]) -> Result<Vec<u8>>,
     ) -> Result<Summary> {
-        cycle_with_index(|| None, |_| {}, plan, idle, run)
+        cycle_with_index(&mut vec![], || None, |_| {}, plan, idle, run)
     }
     fn scheduled() -> Plan {
         Plan {
@@ -720,11 +757,69 @@ mod tests {
     }
 
     #[test]
+    fn history_excludes_deferred_updates() {
+        let mut attempts = vec![];
+        let mut plan = scheduled();
+        plan.is_running = |_| true;
+        cycle_with_index(
+            &mut attempts,
+            || None,
+            |_| {},
+            plan,
+            || true,
+            |args| match args[0] {
+                "outdated" => Ok(OLD.into()),
+                "update" => Ok(vec![]),
+                _ => panic!("unexpected install"),
+            },
+        )
+        .unwrap();
+        assert!(attempts.is_empty());
+    }
+
+    #[test]
+    fn history_requires_a_successful_followup_scan() {
+        for failed_scan in [true, false] {
+            let mut attempts = vec![];
+            let mut scans = 0;
+            let result = cycle_with_index(
+                &mut attempts,
+                || None,
+                |_| {},
+                scheduled(),
+                || true,
+                |args| {
+                    if args[0] != "outdated" {
+                        return Ok(vec![]);
+                    }
+                    scans += 1;
+                    if scans == 2 && failed_scan {
+                        return Err("offline".into());
+                    }
+                    Ok(OLD.into())
+                },
+            );
+            assert_eq!(result.is_err(), failed_scan);
+            assert_eq!(attempts.len(), 1);
+            assert_eq!(
+                attempts[0].0.status,
+                if failed_scan {
+                    Status::Unverified
+                } else {
+                    Status::Failed
+                }
+            );
+        }
+    }
+
+    #[test]
     fn progress_reports_partial_failures_in_order() {
         let mut events = vec![];
         let mixed = r#"{"formulae":[{"name":"foo","installed_versions":["1"],"current_version":"2"}],"casks":[{"name":"demo","installed_versions":["1"],"current_version":"2"}]}"#;
         let mut scans = 0;
+        let mut attempts = vec![];
         let summary = cycle_with_index(
+            &mut attempts,
             || None,
             |e| events.push(e),
             scheduled(),
@@ -751,6 +846,10 @@ mod tests {
                 Event::Verifying
             ]
         ));
+        assert_eq!(attempts.len(), 2);
+        assert_eq!(attempts[0].0.status, Status::Success);
+        assert_eq!(attempts[1].0.status, Status::Failed);
+        assert_eq!(attempts[0].0.version, "1  →  2");
         assert_eq!(summary.updated[0].name, "foo");
         assert_eq!(summary.remaining[0].name, "demo");
     }

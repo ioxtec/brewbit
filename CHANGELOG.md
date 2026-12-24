@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Open History and statistics from the menu to review 30 days of package activity, versions, durations, failures and estimated space reclaimed.
+- Filter failed operations and distinguish unverified updates from confirmed successes.
+
 ## 0.6.0
 
 - Export installed Homebrew formulae and casks to a Brewfile in iCloud Drive or a folder of your choice.

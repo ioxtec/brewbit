@@ -1,13 +1,13 @@
 [package]
 name = "brewbit"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 default-run = "brewbit"
 
 [dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSFileManager","NSError","NSUserNotification","NSTimer", "NSDate", "NSObject", "NSUserDefaults","NSBundle","NSArray","NSData","NSNotification","NSURL"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSFileManager","NSError","NSUserNotification","NSTimer", "NSDate","NSDateFormatter","NSFormatter", "NSObject", "NSUserDefaults","NSBundle","NSArray","NSData","NSNotification","NSURL"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSTabView","NSTabViewItem","NSApplication","NSEvent","block2","NSAccessibilityProtocols","NSResponder","NSMenu","NSMenuItem","NSStatusBar","NSStatusItem","NSStatusBarButton","NSPopover","NSViewController","NSProgressIndicator","NSWorkspace","NSImageView","NSScrollView","NSClipView","NSBox","NSParagraphStyle","NSText","NSButton","NSControl","NSView","NSImage","NSRunningApplication","NSOpenPanel","NSSavePanel","NSPanel","NSAlert","NSWindow","NSCell","NSSearchField","NSTextField","NSFont","NSColor","NSGraphics","NSSegmentedControl","NSPopUpButton","objc2-core-foundation"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

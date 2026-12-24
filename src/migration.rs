@@ -129,7 +129,21 @@ pub fn missing(path: &Path) -> Result<Vec<Package>> {
 }
 
 pub fn restore(selected: Vec<Package>) -> Result<String> {
-    Ok(install_missing(selected, &inventory()?, brew_output))
+    let mut entries = Vec::new();
+    let summary = install_missing(selected, &inventory()?, |args| {
+        let start = std::time::Instant::now();
+        let result = brew_output(args);
+        entries.push(crate::activity::Entry::new(
+            crate::activity::Kind::Install,
+            args[2],
+            "",
+            start,
+            result.is_ok(),
+        ));
+        result
+    });
+    crate::activity::record(entries);
+    Ok(summary)
 }
 
 fn install_missing(

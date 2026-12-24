@@ -240,6 +240,25 @@ impl Library {
 }
 
 pub fn install(app: &App) -> Result<String, String> {
+    use crate::activity::{Entry, Kind, Status};
+    let start = std::time::Instant::now();
+    let mut external = false;
+    let result = install_inner(app, &mut external);
+    let mut entry = Entry::new(
+        Kind::Install,
+        &app.token,
+        &app.version,
+        start,
+        result.is_ok(),
+    );
+    if external && result.is_ok() {
+        entry.status = Status::Unverified;
+    }
+    entry.save();
+    result
+}
+
+fn install_inner(app: &App, external: &mut bool) -> Result<String, String> {
     if !token_ok(&app.token) || !matches!(app.status, Status::Available | Status::Adopt) {
         return Err(tr::unavailable().into());
     }
@@ -264,6 +283,7 @@ pub fn install(app: &App) -> Result<String, String> {
     let path = brew::log_path().with_file_name("Brewbit-install.log");
     let _ = fs::write(&path, [output.stdout, output.stderr].concat());
     if authorization && !output.status.success() {
+        *external = true;
         return interactive_install(&app.token).map_err(|e| e.to_string());
     }
     if !output.status.success() {

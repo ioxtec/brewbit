@@ -22,7 +22,13 @@ fn symbol(name: &str) -> Option<Retained<NSImage>> {
     NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
 }
 
-fn label(parent: &NSView, r: NSRect, text: &str, size: f64, bold: bool) -> Retained<NSTextField> {
+pub(crate) fn label(
+    parent: &NSView,
+    r: NSRect,
+    text: &str,
+    size: f64,
+    bold: bool,
+) -> Retained<NSTextField> {
     let field = NSTextField::labelWithString(&NSString::from_str(text), parent.mtm());
     let font = if bold {
         NSFont::boldSystemFontOfSize(size)
@@ -38,7 +44,7 @@ fn label(parent: &NSView, r: NSRect, text: &str, size: f64, bold: bool) -> Retai
     field
 }
 
-fn icon(parent: &NSView, r: NSRect, name: &str, color: &NSColor) {
+pub(crate) fn icon(parent: &NSView, r: NSRect, name: &str, color: &NSColor) {
     let view = NSImageView::initWithFrame(NSImageView::alloc(parent.mtm()), r);
     view.setImage(symbol(name).as_deref());
     view.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);

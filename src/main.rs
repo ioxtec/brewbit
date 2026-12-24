@@ -1,3 +1,5 @@
+mod activity;
+mod activity_ui;
 mod alerts;
 mod app_details;
 mod brew;

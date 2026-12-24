@@ -197,6 +197,12 @@ define_class!(
             settings::open_terminal(self.mtm());
         }
 
+        #[unsafe(method(showActivity:))]
+        fn show_activity(&self,_sender:&AnyObject) {
+            self.ivars().panel.close();
+            crate::activity_ui::show(self.mtm());
+        }
+
         #[unsafe(method(openLog:))]
         fn open_log(&self, _sender: &AnyObject) {
             self.ivars().panel.close();
@@ -726,6 +732,7 @@ impl Controller {
             menu.addItem(&item);
         };
         add(tr::search_apps(), Some(sel!(browseApps:)), true);
+        add(tr::activity_title(), Some(sel!(showActivity:)), true);
         add("Smart Clean…", Some(sel!(smartClean:)), !busy);
         let suggestions = self.browser().library.borrow().suggestions;
         add(&tr::adopt_menu(suggestions), Some(sel!(suggestions:)), true);

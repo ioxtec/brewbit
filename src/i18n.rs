@@ -1464,3 +1464,97 @@ message!(
     "Ungültiges Paket: {}",
     "Paquete no válido: {}"
 );
+
+message!(
+    activity_title,
+    "History and statistics",
+    "Historia i statystyki",
+    "Verlauf und Statistik",
+    "Historial y estadísticas"
+);
+message!(
+    activity_period,
+    "Last 30 days · Estimated space reclaimed",
+    "Ostatnie 30 dni · Odzyskane miejsce jest szacunkowe",
+    "Letzte 30 Tage · Freigegebener Speicher geschätzt",
+    "Últimos 30 días · Espacio recuperado estimado"
+);
+message!(
+    activity_empty,
+    "No activity in the last 30 days.",
+    "Brak aktywności w ostatnich 30 dniach.",
+    "Keine Aktivität in den letzten 30 Tagen.",
+    "Sin actividad en los últimos 30 días."
+);
+message!(
+    activity_updates,
+    "Updates",
+    "Aktualizacje",
+    "Updates",
+    "Actualizaciones"
+);
+message!(activity_errors, "Failures", "Błędy", "Fehler", "Errores");
+message!(
+    activity_all,
+    "Show all",
+    "Pokaż wszystko",
+    "Alle anzeigen",
+    "Mostrar todo"
+);
+message!(
+    activity_duration,
+    "Time spent",
+    "Czas operacji",
+    "Dauer",
+    "Duración"
+);
+message!(
+    activity_space,
+    "Reclaimed",
+    "Odzyskano",
+    "Freigegeben",
+    "Recuperado"
+);
+message!(
+    activity_unverified,
+    "Unverified",
+    "Niepotwierdzone",
+    "Unbestätigt",
+    "Sin confirmar"
+);
+message!(activity_failed, "Failed", "Błąd", "Fehler", "Error");
+message!(
+    activity_install,
+    "Installation",
+    "Instalacja",
+    "Installation",
+    "Instalación"
+);
+message!(
+    activity_remove,
+    "Uninstall",
+    "Deinstalacja",
+    "Deinstallation",
+    "Desinstalación"
+);
+message!(
+    activity_monthly,
+    "Monthly cleanup",
+    "Miesięczne czyszczenie",
+    "Monatliche Bereinigung",
+    "Limpieza mensual"
+);
+message!(
+    activity_update,
+    "Update",
+    "Aktualizacja",
+    "Update",
+    "Actualización"
+);
+message!(
+    activity_check,
+    "Homebrew check",
+    "Sprawdzanie Homebrew",
+    "Homebrew-Prüfung",
+    "Comprobación de Homebrew"
+);

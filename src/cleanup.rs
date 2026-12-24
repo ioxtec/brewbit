@@ -1,6 +1,8 @@
 //! A dry run authorizes no changes. Recheck the selected group immediately before use.
+use crate::activity::{Entry, Kind as Action};
 use crate::{brew, i18n as tr};
 use objc2_foundation::{NSUserDefaults, ns_string};
+use std::time::Instant;
 use std::{
     fs,
     os::unix::fs::MetadataExt,
@@ -176,8 +178,17 @@ pub fn monthly() -> Result<()> {
     if defaults.boolForKey(ns_string!("MonthlyCleanup"))
         && due(stamp, defaults.integerForKey(key) as u64)
     {
-        let files = stale(&downloads()?, now, false)?;
-        delete_files(&files)?;
+        let start = Instant::now();
+        let result = downloads()
+            .and_then(|root| stale(&root, now, false))
+            .and_then(|files| {
+                delete_files(&files)?;
+                Ok(files.iter().map(|f| f.bytes).sum::<u64>())
+            });
+        let mut entry = Entry::new(Action::Monthly, "", "", start, result.is_ok());
+        entry.bytes = result.as_ref().ok().copied();
+        entry.save();
+        result?;
         defaults.setInteger_forKey(stamp as isize, key);
     }
     Ok(())
@@ -205,6 +216,7 @@ pub struct Group {
     pub estimate: String,
     files: Vec<FileStamp>,
     raw: String,
+    dependency_bytes: u64,
 }
 fn dependency_names(raw: &str) -> Result<Vec<&str>> {
     if raw.is_empty() {
@@ -233,6 +245,7 @@ impl Group {
             estimate: String::new(),
             files: vec![],
             raw: String::new(),
+            dependency_bytes: 0,
         };
         match kind {
             Kind::Brew => {
@@ -262,6 +275,7 @@ impl Group {
                         group.rows.push(format!("{name} · {}", size(bytes)));
                     }
                 }
+                group.dependency_bytes = total;
                 group.estimate = size(total);
                 group.raw = raw;
             }
@@ -286,20 +300,58 @@ impl Group {
         Ok(group)
     }
     pub fn apply(self) -> Result<String> {
-        if self.rows.is_empty() || Self::scan(self.kind)? != self {
+        let start = Instant::now();
+        let result = self.execute();
+        let kind = match self.kind {
+            Kind::Brew => Action::Cleanup,
+            Kind::Deps => Action::Dependencies,
+            Kind::Downloads => Action::Downloads,
+        };
+        let mut entry = Entry::new(kind, "", "", start, result.is_ok());
+        entry.bytes = result.as_ref().ok().copied().flatten();
+        entry.save();
+        result?;
+        Ok(format!("{} · {}", tr::clean_done(), self.kind.title()))
+    }
+
+    fn execute(&self) -> Result<Option<u64>> {
+        if self.rows.is_empty() || Self::scan(self.kind)? != *self {
             return Err(tr::clean_changed().into());
         }
         match self.kind {
             Kind::Brew => {
-                brew_output(&["cleanup", "--prune=120"])?;
+                let output = brew_output(&["cleanup", "--prune=120"])?;
+                Ok(reclaimed(&output))
             }
             Kind::Deps => {
                 brew_output(&["autoremove"])?;
+                Ok(Some(self.dependency_bytes))
             }
-            Kind::Downloads => delete_files(&self.files)?,
+            Kind::Downloads => {
+                delete_files(&self.files)?;
+                Ok(Some(self.files.iter().map(|f| f.bytes).sum()))
+            }
         }
-        Ok(format!("{} · {}", tr::clean_done(), self.kind.title()))
     }
+}
+
+// Homebrew reports decimal units rounded to one digit after an actual cleanup.
+fn reclaimed(output: &str) -> Option<u64> {
+    let amount = output
+        .split_once("has freed approximately ")?
+        .1
+        .split_whitespace()
+        .next()?;
+    let (value, unit) = amount.split_at(amount.find(char::is_alphabetic)?);
+    let factor = match unit {
+        "B" => 1.,
+        "KB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        _ => return None,
+    };
+    let bytes = value.parse::<f64>().ok()? * factor;
+    (bytes.is_finite() && bytes >= 0.).then(|| bytes.round() as u64)
 }
 
 #[cfg(test)]
@@ -313,6 +365,18 @@ mod tests {
             .set_modified(SystemTime::now() - Duration::from_secs(DAY * days))
             .unwrap();
         file
+    }
+    #[test]
+    fn cleanup_requires_actual_summary() {
+        assert_eq!(
+            reclaimed("This operation would free approximately 5MB of disk space."),
+            None
+        );
+        assert_eq!(
+            reclaimed("This operation has freed approximately 1.2GB of disk space."),
+            Some(1_200_000_000)
+        );
+        assert_eq!(reclaimed("unexpected"), None);
     }
     #[test]
     fn scheduled_cleanup_is_scoped() {
