@@ -80,6 +80,14 @@ from explicit requirements or download naming, not a complete list of all
 architectures offered by the publisher. Online metadata is for display only.
 Install and adoption still require confirmation and use Homebrew.
 
+## Moving to another Mac
+
+Choose **More → Move packages to another Mac → Export Brewfile**. Save the file in iCloud Drive (suggested when available) or another folder. Wait for sync or transfer the file yourself.
+
+On the destination Mac with Homebrew installed, choose **Restore** in the same menu. Open the Brewfile, review the missing packages and select only sources you trust. Nothing is selected initially. Homebrew installs current versions and may install dependencies. Check the completion summary for failures and reopen the same file to retry missing packages.
+
+The list includes installed formulae, dependencies and casks. It may reveal private tap names. It excludes version pins, installation options, credentials, licenses, preferences, files and application data. Back these up separately. Brewbit accepts its own simple double-quoted `brew` and `cask` declarations and comments. It never evaluates Ruby or runs a full Brewfile. A third-party tap may need to be configured separately.
+
 ## Smart Clean and uninstalling in 0.5.0
 
 Open **Smart Clean** from More or the catalog. Review one group at a time.

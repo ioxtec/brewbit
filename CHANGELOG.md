@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Export installed Homebrew formulae and casks to a Brewfile in iCloud Drive or a folder of your choice.
+- Review missing packages on another Mac and install only selected entries. The migration dialog explains which settings and user data are excluded.
+
 ## 0.5.0
 
 - Explore the redesigned catalog by category, popularity or new arrivals. View screenshots and recent releases without losing your search or scroll position.

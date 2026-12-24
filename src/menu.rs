@@ -171,6 +171,14 @@ define_class!(
             self.start(Trigger::Manual);
         }
 
+        #[unsafe(method(migratePackages:))]
+        fn migrate(&self, _sender: &AnyObject) {
+            self.ivars().panel.close();
+            if let Some(task) = crate::migration_ui::choose(self.mtm()) {
+                self.maintenance(task);
+            }
+        }
+
         #[unsafe(method(openSettings:))]
         fn open_settings(&self, _sender: &AnyObject) {
             self.ivars().panel.close();
@@ -336,11 +344,11 @@ impl Controller {
             return;
         }
         state.panel.close();
-        let refresh = matches!(task, Task::Remove(_) | Task::Clean(_));
-        let title = if refresh {
-            tr::cleaning()
-        } else {
-            tr::scanning_clean()
+        let (refresh, title) = match &task {
+            Task::Export(_) | Task::Import(_) => (false, tr::migration()),
+            Task::Restore(_) => (true, tr::installing()),
+            Task::Remove(_) | Task::Clean(_) => (true, tr::cleaning()),
+            _ => (false, tr::scanning_clean()),
         };
         self.browser().update(true, title);
         state.dashboard.borrow_mut().begin(title, false);
@@ -760,6 +768,7 @@ impl Controller {
             parent.setSubmenu(Some(&submenu));
             menu.addItem(&parent);
         }
+        add(tr::migration(), Some(sel!(migratePackages:)), !busy);
         add(tr::helper_menu(), Some(sel!(manageInstaller:)), !busy);
         add(tr::settings_menu(), Some(sel!(openSettings:)), !busy);
 

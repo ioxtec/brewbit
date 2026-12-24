@@ -12,12 +12,16 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
 pub enum Task {
+    Export(std::path::PathBuf),
+    Import(std::path::PathBuf),
+    Restore(Vec<crate::migration::Package>),
     Scan,
     Inspect(App),
     Clean(Group),
     Remove(uninstall::Plan),
 }
 pub enum Preview {
+    Packages(Vec<crate::migration::Package>),
     Groups(Vec<Group>),
     App(Box<uninstall::Plan>),
     Finished(String),
@@ -25,6 +29,9 @@ pub enum Preview {
 impl Task {
     pub fn run(self) -> Result<Preview> {
         match self {
+            Self::Export(path) => crate::migration::export(&path).map(Preview::Finished),
+            Self::Import(path) => crate::migration::missing(&path).map(Preview::Packages),
+            Self::Restore(packages) => crate::migration::restore(packages).map(Preview::Finished),
             Self::Scan => [Kind::Brew, Kind::Deps, Kind::Downloads]
                 .into_iter()
                 .map(Group::scan)
@@ -184,6 +191,7 @@ fn uninstall_dialog(mtm: MainThreadMarker, mut plan: uninstall::Plan) -> Option<
 pub fn present(mtm: MainThreadMarker, result: Result<Preview>) -> Option<Task> {
     NSApplication::sharedApplication(mtm).activate();
     match result {
+        Ok(Preview::Packages(packages)) => crate::migration_ui::select(mtm, packages),
         Ok(Preview::Groups(groups)) => smart_clean(mtm, groups),
         Ok(Preview::App(plan)) => uninstall_dialog(mtm, *plan),
         Ok(Preview::Finished(text)) | Err(text) => {

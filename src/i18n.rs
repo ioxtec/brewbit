@@ -1372,3 +1372,95 @@ message!(
     "Das Löschen ist dauerhaft. Bitte prüfe die Liste.",
     "La eliminación es permanente. Revisa la lista antes de continuar."
 );
+
+message!(
+    migration,
+    "Move packages to another Mac",
+    "Przenieś pakiety na innego Maca",
+    "Pakete auf einen anderen Mac übertragen",
+    "Transferir paquetes a otro Mac"
+);
+message!(
+    export_list,
+    "Export Brewfile…",
+    "Eksportuj Brewfile…",
+    "Brewfile exportieren…",
+    "Exportar Brewfile…"
+);
+message!(
+    restore_list,
+    "Restore…",
+    "Przywróć…",
+    "Wiederherstellen…",
+    "Restaurar…"
+);
+message!(
+    migration_hint,
+    "Save the Brewfile to iCloud Drive or another folder. Open it on the new Mac and choose packages. Only Homebrew package names are saved. Versions, settings, licenses and personal data are excluded.",
+    "Zapisz Brewfile w iCloud Drive lub innym folderze. Na nowym Macu otwórz plik i wybierz pakiety. Plik zawiera tylko nazwy pakietów Homebrew. Nie obejmuje wersji, ustawień, licencji ani danych użytkownika.",
+    "Speichere das Brewfile in iCloud Drive oder einem anderen Ordner. Öffne es auf dem neuen Mac und wähle Pakete aus. Nur Homebrew-Paketnamen werden gespeichert. Versionen, Einstellungen, Lizenzen und persönliche Daten sind ausgeschlossen.",
+    "Guarda el Brewfile en iCloud Drive u otra carpeta. Ábrelo en el nuevo Mac y elige paquetes. Solo se guardan nombres de paquetes Homebrew. Se excluyen versiones, ajustes, licencias y datos personales."
+);
+message!(
+    restore_hint,
+    "Select trusted packages to install their current versions. Homebrew may add dependencies.",
+    "Zaznacz zaufane pakiety, aby zainstalować ich aktualne wersje. Homebrew może dodać zależności.",
+    "Wähle vertrauenswürdige Pakete aus. Homebrew installiert aktuelle Versionen und ggf. Abhängigkeiten.",
+    "Elige paquetes de confianza para instalar las versiones actuales. Homebrew puede añadir dependencias."
+);
+message!(
+    select_one,
+    "Select at least one package",
+    "Zaznacz co najmniej jeden pakiet",
+    "Mindestens ein Paket auswählen",
+    "Selecciona al menos un paquete"
+);
+message!(
+    missing_packages(n),
+    "Missing packages: {}",
+    "Brakujące pakiety: {}",
+    "Fehlende Pakete: {}",
+    "Paquetes que faltan: {}"
+);
+message!(
+    exported(n, path),
+    "Saved {} packages in {}",
+    "Zapisano {} pakietów w {}",
+    "{} Pakete gespeichert in {}",
+    "{} paquetes guardados en {}"
+);
+message!(
+    restored(n, e),
+    "Installed: {} · Failed: {}",
+    "Zainstalowano: {} · Błędy: {}",
+    "Installiert: {} · Fehler: {}",
+    "Instalados: {} · Errores: {}"
+);
+message!(
+    empty_list,
+    "Empty package list",
+    "Pusta lista pakietów",
+    "Leere Paketliste",
+    "Lista de paquetes vacía"
+);
+message!(
+    file_limit,
+    "Brewfile too large",
+    "Brewfile jest za duży",
+    "Brewfile zu groß",
+    "Brewfile demasiado grande"
+);
+message!(
+    bad_line(n),
+    "Unsupported Brewfile line {}. Choose a Brewbit export.",
+    "Nieobsługiwany wiersz {}. Wybierz Brewfile z Brewbit.",
+    "Unbekannte Zeile {}. Wähle einen Brewbit-Export.",
+    "Línea no compatible {}. Elige un archivo de Brewbit."
+);
+message!(
+    invalid_entry(name),
+    "Invalid package: {}",
+    "Nieprawidłowy pakiet: {}",
+    "Ungültiges Paket: {}",
+    "Paquete no válido: {}"
+);

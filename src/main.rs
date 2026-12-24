@@ -10,6 +10,8 @@ mod i18n;
 mod icons;
 mod managed;
 mod menu;
+mod migration;
+mod migration_ui;
 mod panel;
 mod platform;
 mod policy;

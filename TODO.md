@@ -22,8 +22,8 @@
 - [x] Preview matching private caches and logs before uninstalling a Homebrew cask. Protect shared data and documents.
 
 ## 0.6.0 — Migration
-- [ ] Export a Brewfile to iCloud Drive and restore selected packages on another Mac.
-- [ ] Explain which settings and user data are excluded.
+- [x] Export a Brewfile to iCloud Drive and restore selected packages on another Mac.
+- [x] Explain which settings and user data are excluded.
 
 ## 0.7.0 — History
 - [ ] Record versions, durations, failures and reclaimed space. Summarize the last 30 days.
