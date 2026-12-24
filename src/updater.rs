@@ -17,6 +17,7 @@ pub struct Updater {
     phase: Cell<&'static str>,
     pub busy: Cell<bool>,
     manual: Cell<bool>,
+    pub reminder: Cell<bool>,
     restarting: Cell<bool>,
 }
 
@@ -27,20 +28,29 @@ pub fn version() -> String {
         .map_or_else(|| env!("CARGO_PKG_VERSION").into(), |v| v.to_string())
 }
 
-pub fn idle_only() -> bool {
-    let defaults = NSUserDefaults::standardUserDefaults();
-    let key = ns_string!("RestartWhileActive");
-    // Preserve saved choices. New installations can restart while the Mac is in use.
-    defaults.objectForKey(key).is_some() && !defaults.boolForKey(key)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Automatic,
+    SemiAutomatic,
+    Manual,
 }
 
-fn automatic_restart_allowed(
-    enabled: bool,
-    interacting: bool,
-    wait_for_idle: bool,
-    idle: bool,
-) -> bool {
-    enabled && !interacting && (!wait_for_idle || idle)
+impl Mode {
+    pub fn from_index(index: isize) -> Self {
+        match index {
+            0 => Self::Automatic,
+            1 => Self::SemiAutomatic,
+            _ => Self::Manual,
+        }
+    }
+
+    fn scheduled(self) -> bool {
+        self != Self::Manual
+    }
+
+    fn may_restart(self, interacting: bool, idle: bool) -> bool {
+        self == Self::Automatic && !interacting && idle
+    }
 }
 
 impl Updater {
@@ -70,7 +80,7 @@ impl Updater {
             let obj: objc2::rc::Allocated<AnyObject> = msg_send![class, alloc];
             let controller: Retained<AnyObject> = msg_send![obj,
                 initWithStartingUpdater: false, updaterDelegate: delegate,
-                userDriverDelegate: Option::<&AnyObject>::None];
+                userDriverDelegate: delegate];
             let controller = self.controller.get_or_init(|| controller);
             let updater: Retained<AnyObject> = msg_send![controller, updater];
             if verify {
@@ -119,9 +129,9 @@ impl Updater {
             tr::wait_task()
         } else if crate::settings::Preferences::load().paused() {
             tr::presentation()
-        } else if !self.enabled() {
-            tr::auto_off()
-        } else if idle_only() && !crate::platform::idle() {
+        } else if self.mode() != Mode::Automatic {
+            tr::ready_restart()
+        } else if !crate::platform::idle() {
             tr::waiting_idle()
         } else if objc2_foundation::MainThreadMarker::new().is_some_and(|mtm| {
             let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
@@ -147,7 +157,7 @@ impl Updater {
         let Some(date) = date else {
             return String::new();
         };
-        if !self.enabled() || self.pending() {
+        if !self.mode().scheduled() || self.has_update() {
             return String::new();
         }
         let stamp = (date.timeIntervalSince1970() + interval) as i64;
@@ -162,31 +172,45 @@ impl Updater {
             tr::no_sparkle()
         } else if self.pending() {
             tr::ready_restart()
-        } else if self.enabled() {
+        } else if self.mode().scheduled() {
             tr::auto_on()
         } else {
             tr::auto_off()
         }
     }
 
-    pub fn enabled(&self) -> bool {
-        self.engine().is_some_and(|u| unsafe {
+    pub fn mode(&self) -> Mode {
+        // Respect existing Sparkle opt-outs, including changes in its manual dialog.
+        if self.engine().is_some_and(|u| unsafe {
             let checks: bool = msg_send![&*u, automaticallyChecksForUpdates];
-            let downloads: bool = msg_send![&*u, automaticallyDownloadsUpdates];
-            checks && downloads
-        })
+            !checks
+        }) {
+            return Mode::Manual;
+        }
+        if NSUserDefaults::standardUserDefaults().boolForKey(ns_string!("ConfirmBrewbitRestart")) {
+            Mode::SemiAutomatic
+        } else {
+            Mode::Automatic
+        }
     }
 
-    pub fn configure(&self, enabled: bool, idle: bool) {
-        NSUserDefaults::standardUserDefaults()
-            .setBool_forKey(!idle, ns_string!("RestartWhileActive"));
+    pub fn configure(&self, mode: Mode) {
+        NSUserDefaults::standardUserDefaults().setBool_forKey(
+            mode == Mode::SemiAutomatic,
+            ns_string!("ConfirmBrewbitRestart"),
+        );
         if let Some(u) = self.engine() {
-            // SAFETY: These SPUUpdater setters persist user choices in the host defaults.
+            let enabled = mode.scheduled();
+            // SAFETY: Sparkle persists both values in the host defaults.
             unsafe {
                 let _: () = msg_send![&*u, setAutomaticallyChecksForUpdates: enabled];
                 let _: () = msg_send![&*u, setAutomaticallyDownloadsUpdates: enabled];
             }
         }
+    }
+
+    pub fn has_update(&self) -> bool {
+        self.pending() || self.reminder.get()
     }
 
     pub fn mark_restarting(&self) {
@@ -235,11 +259,13 @@ impl Updater {
     }
 
     pub fn defer(&self, handler: &Block<dyn Fn()>, manual: bool) {
+        self.reminder.set(false);
         self.manual.set(manual);
         self.pending.replace(Some(handler.copy()));
     }
 
     pub fn reset(&self) {
+        self.reminder.set(false);
         self.target.borrow_mut().clear();
         self.phase.set("");
         self.pending.take();
@@ -251,12 +277,9 @@ impl Updater {
             return;
         }
         if !self.manual.get()
-            && !automatic_restart_allowed(
-                self.enabled(),
-                interacting,
-                idle_only(),
-                crate::platform::idle(),
-            )
+            && !self
+                .mode()
+                .may_restart(interacting, crate::platform::idle())
         {
             return;
         }
@@ -274,11 +297,28 @@ mod tests {
 
     #[test]
     fn background_updates_respect_activity_and_preferences() {
-        assert!(automatic_restart_allowed(true, false, false, false));
-        assert!(!automatic_restart_allowed(true, true, false, true));
-        assert!(!automatic_restart_allowed(true, false, true, false));
-        assert!(automatic_restart_allowed(true, false, true, true));
-        assert!(!automatic_restart_allowed(false, false, false, true));
+        assert!(Mode::Automatic.scheduled());
+        assert!(Mode::SemiAutomatic.scheduled());
+        assert!(!Mode::Manual.scheduled());
+        for mode in [Mode::Automatic, Mode::SemiAutomatic, Mode::Manual] {
+            assert_eq!(Mode::from_index(mode as isize), mode);
+            assert!(!mode.may_restart(true, true));
+            assert!(!mode.may_restart(false, false));
+            assert_eq!(mode.may_restart(false, true), mode == Mode::Automatic);
+        }
+    }
+
+    #[test]
+    fn reminder_is_replaced_by_a_single_staged_update() {
+        let updater = Updater::default();
+        updater.reminder.set(true);
+        assert!(updater.has_update());
+        assert!(!updater.pending());
+        updater.defer(&RcBlock::new(|| {}), false);
+        assert!(!updater.reminder.get());
+        assert!(updater.pending());
+        updater.reset();
+        assert!(!updater.has_update());
     }
 
     #[test]

@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+- Explore the redesigned catalog by category, popularity or new arrivals. View screenshots and recent releases without losing your search or scroll position.
+- Choose automatic, semi-automatic or manual Brewbit updates. By default, restart after ten idle minutes or click Update sooner. Scheduled reminders appear in the panel.
 - Preview Homebrew cleanup, unused dependencies and old downloads in Smart Clean. Review one group at a time before permanent removal.
 - Optionally clean completed Homebrew downloads older than 120 days every 30 days.
 - Uninstall a Homebrew cask from its details. Move selected private logs and caches to Trash only after a successful uninstall.

@@ -82,6 +82,7 @@ impl Preferences {
 
 struct Dialog {
     alert: Retained<NSAlert>,
+    mode: Retained<NSPopUpButton>,
     interval: Retained<NSPopUpButton>,
     times: [Retained<NSPopUpButton>; 2],
     options: Vec<Retained<NSButton>>,
@@ -169,6 +170,21 @@ impl Dialog {
             label(2, 202. - i as f64 * 31., text);
         }
         let d = NSUserDefaults::standardUserDefaults();
+        label(2, 277., tr::self_update());
+        let mode = NSPopUpButton::initWithFrame_pullsDown(
+            NSPopUpButton::alloc(mtm),
+            rect(13., 238., 444., 28.),
+            false,
+        );
+        for title in [
+            tr::idle_restart(),
+            tr::confirm_restart(),
+            tr::manual_update(),
+        ] {
+            mode.addItemWithTitle(&NSString::from_str(title));
+        }
+        mode.selectItemAtIndex(updater.mode() as isize);
+        pages[2].addSubview(&mode);
         let options = [
             (tr::automatic(), prefs.automatic),
             (tr::idle(), prefs.idle_only),
@@ -178,8 +194,6 @@ impl Dialog {
             (tr::icons(), crate::icons::enabled()),
             (tr::ac_only(), prefs.ac_only),
             (tr::night_only(), prefs.night_only),
-            (tr::self_update(), updater.enabled()),
-            (tr::idle_restart(), updater::idle_only()),
             (tr::presentation(), prefs.presentation),
             (tr::quiet(), d.boolForKey(ns_string!("Quiet"))),
             (tr::weekly(), d.boolForKey(ns_string!("Weekly"))),
@@ -212,8 +226,6 @@ impl Dialog {
                 (1, 80.),
                 (0, 121.),
                 (0, 90.),
-                (2, 275.),
-                (2, 244.),
                 (1, 265.),
                 (1, 234.),
                 (1, 203.),
@@ -230,6 +242,7 @@ impl Dialog {
         alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
         Self {
             alert,
+            mode,
             interval,
             times,
             options,
@@ -240,7 +253,7 @@ impl Dialog {
         Preferences {
             start: self.times[0].indexOfSelectedItem() as usize,
             end: self.times[1].indexOfSelectedItem() as usize,
-            presentation: self.options[10].state() == 1,
+            presentation: self.options[8].state() == 1,
             ac_only: self.options[6].state() == 1,
             night_only: self.options[7].state() == 1,
             hours: HOURS[self.interval.indexOfSelectedItem() as usize],
@@ -259,8 +272,8 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
         return false;
     }
     dialog.values().save();
-    crate::cleanup::configure_monthly(dialog.options[14].state() == 1);
-    for (button, key) in dialog.options[11..].iter().zip([
+    crate::cleanup::configure_monthly(dialog.options[12].state() == 1);
+    for (button, key) in dialog.options[9..12].iter().zip([
         ns_string!("Quiet"),
         ns_string!("Weekly"),
         ns_string!("HideOK"),
@@ -271,10 +284,7 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
         dialog.options[5].state() != 1,
         ns_string!("DisableCatalogIcons"),
     );
-    updater.configure(
-        dialog.options[8].state() == 1,
-        dialog.options[9].state() == 1,
-    );
+    updater.configure(updater::Mode::from_index(dialog.mode.indexOfSelectedItem()));
     let login = dialog.options[3].state() == 1;
     if !platform::set_login(login) || login != (platform::login_status() == 1) {
         let alert = NSAlert::new(mtm);
@@ -286,7 +296,10 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
 }
 
 pub fn verify_dialog(mtm: MainThreadMarker, updater: &Updater) {
-    assert_eq!(Dialog::new(mtm, updater).values(), Preferences::load());
+    let dialog = Dialog::new(mtm, updater);
+    assert_eq!(dialog.values(), Preferences::load());
+    assert_eq!(dialog.mode.numberOfItems(), 3);
+    assert_eq!(dialog.mode.indexOfSelectedItem(), updater.mode() as isize);
 }
 pub fn open_terminal(mtm: MainThreadMarker) {
     let launched = std::env::current_exe().and_then(|exe| {

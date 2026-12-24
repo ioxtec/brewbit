@@ -200,10 +200,10 @@ message!(
 );
 message!(
     last_check(version, time),
-    "Brewbit {} · Every 6 h · Last check {}",
-    "Brewbit {} · co 6 godz. · Ostatnio: {}",
-    "Brewbit {} · Alle 6 Std. · Zuletzt {}",
-    "Brewbit {} · Cada 6 h · Última consulta {}"
+    "Brewbit {} · Last check {}",
+    "Brewbit {} · Ostatnio: {}",
+    "Brewbit {} · Zuletzt {}",
+    "Brewbit {} · Última consulta {}"
 );
 message!(
     automatic,
@@ -249,17 +249,31 @@ message!(
 );
 message!(
     self_update,
-    "Update Brewbit automatically",
-    "Automatycznie aktualizuj Brewbit",
-    "Brewbit automatisch aktualisieren",
-    "Actualizar Brewbit automáticamente"
+    "Brewbit updates",
+    "Aktualizacje Brewbit",
+    "Brewbit-Updates",
+    "Actualizaciones de Brewbit"
 );
 message!(
     idle_restart,
-    "Restart Brewbit after 10 minutes of inactivity",
-    "Restartuj Brewbit po 10 minutach bezczynności",
-    "Brewbit nach 10 Minuten Inaktivität neu starten",
-    "Reiniciar Brewbit tras 10 minutos de inactividad"
+    "Automatic · restart after 10 minutes idle",
+    "Automatyczny · restart po 10 min bezczynności",
+    "Automatisch · Neustart nach 10 Min. Inaktivität",
+    "Automático · reiniciar tras 10 min de inactividad"
+);
+message!(
+    confirm_restart,
+    "Semi-automatic · download and wait for your click",
+    "Półautomatyczny · pobierz i czekaj na kliknięcie",
+    "Halbautomatisch · laden und auf Klick warten",
+    "Semiautomático · descargar y esperar tu clic"
+);
+message!(
+    manual_update,
+    "Manual · check only on request",
+    "Ręczny · sprawdzaj tylko na żądanie",
+    "Manuell · nur auf Anfrage prüfen",
+    "Manual · buscar solo a petición"
 );
 message!(save, "Save", "Zapisz", "Sichern", "Guardar");
 message!(cancel, "Cancel", "Anuluj", "Abbrechen", "Cancelar");
@@ -961,10 +975,10 @@ message!(
 );
 message!(
     auto_on,
-    "Automatic updates on",
-    "Automatyczne aktualizacje włączone",
-    "Automatische Updates aktiv",
-    "Actualizaciones automáticas activadas"
+    "Automatic checks every 6 hours",
+    "Sprawdzanie co 6 godzin",
+    "Automatische Prüfung alle 6 Stunden",
+    "Comprobación cada 6 horas"
 );
 message!(
     auto_off,

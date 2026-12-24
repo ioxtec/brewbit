@@ -15,7 +15,18 @@ pub fn mirrored() -> bool {
 pub fn idle() -> bool {
     // Combined session, any input event. No keystrokes or event contents are read.
     let seconds = unsafe { CGEventSourceSecondsSinceLastEventType(0, u32::MAX) };
+    idle_for_ten_minutes(seconds)
+}
+
+fn idle_for_ten_minutes(seconds: f64) -> bool {
     seconds.is_finite() && seconds >= 600.0
+}
+
+#[test]
+fn idle_threshold_rejects_early_or_invalid_samples() {
+    assert!(!idle_for_ten_minutes(599.99));
+    assert!(!idle_for_ten_minutes(f64::INFINITY));
+    assert!(idle_for_ten_minutes(600.0));
 }
 
 #[link(name = "ServiceManagement", kind = "framework")]

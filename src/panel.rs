@@ -283,7 +283,7 @@ impl Panel {
             14.,
             true,
         );
-        if updater.pending() {
+        if updater.has_update() {
             // SAFETY: installBrewbit: is implemented by the owning menu controller.
             let badge = unsafe {
                 NSButton::buttonWithTitle_target_action(
@@ -300,12 +300,14 @@ impl Panel {
             let size = badge.frame().size;
             badge.setFrameOrigin(NSPoint::new(78., height - 17. - size.height / 2.));
             let queued = updater.restart_requested();
-            let hint = NSString::from_str(if queued {
+            let hint = NSString::from_str(if !updater.pending() {
+                tr::update_badge()
+            } else if queued {
                 tr::queued_restart()
             } else {
                 tr::update_hint()
             });
-            badge.setEnabled(!queued);
+            badge.setEnabled(!queued && (updater.pending() || !updater.busy.get()));
             badge.setToolTip(Some(&hint));
             badge.setAccessibilityLabel(Some(&hint));
             root.addSubview(&badge);

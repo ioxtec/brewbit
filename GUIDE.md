@@ -22,12 +22,16 @@ writable by your account, such as ~/Applications. Sparkle checks GitHub Releases
 every six hours by default, independently of Homebrew. It checks signatures
 on the feed and archive before extraction. No GitHub login is needed.
 The More menu offers manual checks, the installed version and release history.
-Settings controls automatic updates and the ten-minute inactivity requirement.
+Choose a mode in **Settings → Brewbit**.
 
-By default Brewbit restarts in the background once it finishes its work and
-you are no longer interacting with its panel or windows. The restart check
-runs every 30 seconds while an update is staged. Existing preferences for
-ten minutes of inactivity are preserved.
+- **Automatic** (default) downloads in the background. Every 30 seconds after staging,
+  Brewbit checks for ten minutes of Mac inactivity, no active tasks, no open
+  Brewbit windows or panel, and no presentation pause before restarting.
+- **Semi-automatic** downloads in the background and waits for a click to restart.
+- **Manual** checks only when requested from the More menu.
+
+Scheduled updates use the panel badge instead of a release notes window.
+If Sparkle needs confirmation, the badge opens its prompt.
 
 Click **Update** next to Brewbit in the panel to restart without waiting for
 inactivity. If a task is running, Brewbit finishes it first. Sparkle can also install a staged

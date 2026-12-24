@@ -200,7 +200,11 @@ define_class!(
             let state = self.ivars();
             state.panel.close();
             let busy = state.worker.borrow().is_some();
-            state.updater.install_pending(busy);
+            if state.updater.pending() {
+                state.updater.install_pending(busy);
+            } else if !busy && state.updater.reminder.get() {
+                state.updater.check();
+            }
             self.draw();
         }
 
@@ -216,6 +220,33 @@ define_class!(
         #[unsafe(method(releaseNotes:))]
         fn release_notes(&self, _sender: &AnyObject) {
             let _ = Command::new("/usr/bin/open").arg("https://github.com/ioxtec/brewbit/releases").status();
+        }
+
+        // Sparkle may require user input instead of offering a silent install handler.
+        // Keep those scheduled prompts behind the badge until explicitly requested.
+        #[unsafe(method(supportsGentleScheduledUpdateReminders))]
+        fn gentle_reminders(&self) -> bool { true }
+
+        #[unsafe(method(standardUserDriverShouldHandleShowingScheduledUpdate:andInImmediateFocus:))]
+        fn show_scheduled(&self, _item: &AnyObject, _focus: bool) -> bool { false }
+
+        #[unsafe(method(standardUserDriverWillHandleShowingUpdate:forUpdate:state:))]
+        fn show_reminder(&self, handled: bool, item: &AnyObject, _state: &AnyObject) {
+            let updater = &self.ivars().updater;
+            if !handled && !updater.pending() {
+                updater.phase(item, tr::update_badge());
+                updater.reminder.set(true);
+                self.draw();
+            }
+        }
+
+        #[unsafe(method(standardUserDriverWillFinishUpdateSession))]
+        fn finish_reminder(&self) {
+            let updater = &self.ivars().updater;
+            if updater.reminder.replace(false) && !updater.pending() {
+                updater.reset();
+                self.draw();
+            }
         }
 
         #[unsafe(method(updater:willInstallUpdateOnQuit:immediateInstallationBlock:))]
@@ -443,7 +474,7 @@ impl Controller {
                 && !d.error
                 && !d.admin
                 && d.queue.is_empty()
-                && !s.updater.pending()
+                && !s.updater.has_update()
         };
         s.status.setVisible(!hide);
         s.updater.busy.set(s.worker.borrow().is_some());

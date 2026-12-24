@@ -16,6 +16,7 @@
 - [x] Add detail views with installation and, when available, a screenshot, repository, license, package architecture and release history.
 
 ## 0.5.0 — Cleanup
+- [x] Add automatic, semi-automatic and manual Brewbit updates with a panel badge.
 - [x] Preview space from stale versions, downloads, unused dependencies and temporary files.
 - [x] Offer monthly cleanup of safe caches.
 - [x] Preview matching private caches and logs before uninstalling a Homebrew cask. Protect shared data and documents.
