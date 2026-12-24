@@ -21,8 +21,10 @@ struct Report {
 #[derive(Clone, Deserialize, Serialize, Debug)]
 pub struct Package {
     pub name: String,
+    #[serde(skip)]
+    pub waiting_for: Vec<String>,
     installed_versions: Vec<String>,
-    current_version: String,
+    pub current_version: String,
     #[serde(default)]
     pinned: bool,
     #[serde(default)]
@@ -100,7 +102,7 @@ pub struct Summary {
     pub remaining: Vec<Package>,
     pub failed: bool,
     pub needs_admin: bool,
-    pub deferred: bool,
+    pub deferred: Option<Wait>,
     pub installer_errors: Vec<String>,
 }
 
@@ -116,6 +118,7 @@ pub enum Trigger {
 
 #[derive(Clone, Copy)]
 struct Plan {
+    is_running: fn(&[String]) -> bool,
     trigger: Trigger,
     prefs: Preferences,
 }
@@ -123,8 +126,45 @@ struct Plan {
 #[derive(PartialEq, Debug)]
 enum Action {
     Report,
-    WaitForIdle,
+    Wait(Wait),
     Install,
+}
+
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Wait {
+    Running,
+    Presentation,
+    Night(usize, usize),
+    Power,
+    Idle,
+}
+
+pub fn blocker(prefs: Preferences, idle: impl FnOnce() -> bool) -> Option<Wait> {
+    conditions(
+        prefs,
+        || platform::night_window(prefs.start, prefs.end),
+        platform::on_ac,
+        idle,
+    )
+}
+
+fn conditions(
+    prefs: Preferences,
+    night: impl FnOnce() -> bool,
+    ac: impl FnOnce() -> bool,
+    idle: impl FnOnce() -> bool,
+) -> Option<Wait> {
+    if prefs.paused() {
+        Some(Wait::Presentation)
+    } else if prefs.night_only && !night() {
+        Some(Wait::Night(prefs.start, prefs.end))
+    } else if prefs.ac_only && !ac() {
+        Some(Wait::Power)
+    } else if prefs.idle_only && !idle() {
+        Some(Wait::Idle)
+    } else {
+        None
+    }
 }
 
 impl Plan {
@@ -141,8 +181,7 @@ impl Plan {
             Trigger::Verify | Trigger::Preview => Action::Report,
             Trigger::Manual => Action::Install,
             Trigger::Scheduled if !self.prefs.automatic => Action::Report,
-            Trigger::Scheduled if self.prefs.idle_only && !idle() => Action::WaitForIdle,
-            Trigger::Scheduled => Action::Install,
+            Trigger::Scheduled => blocker(self.prefs, idle).map_or(Action::Install, Action::Wait),
         }
     }
 }
@@ -153,7 +192,15 @@ fn scan(
     run: &mut impl FnMut(&[&str]) -> Result<Vec<u8>>,
 ) -> Result<Vec<Package>> {
     let json = run(&["outdated", "--json", plan.flag()])?;
-    let mut report: Report = serde_json::from_slice(&json).map_err(tr::report_error)?;
+    parse_report(&json, index, &crate::policy::rules()?)
+}
+
+fn parse_report(
+    json: &[u8],
+    index: Option<&SignedIndex>,
+    rules: &[crate::policy::Rule],
+) -> Result<Vec<Package>> {
+    let mut report: Report = serde_json::from_slice(json).map_err(tr::report_error)?;
     for item in &mut report.casks {
         item.cask = true;
     }
@@ -164,6 +211,10 @@ fn scan(
                 .is_some_and(|(v, t)| v >= t))
     });
     report.formulae.append(&mut report.casks);
+
+    for p in &mut report.formulae {
+        p.pinned |= rules.iter().any(|rule| rule.matches(p));
+    }
     Ok(report.formulae)
 }
 
@@ -203,6 +254,9 @@ fn upgrade_one(
             .map_err(|e| e.to_string())?
             .trim(),
     );
+    if (plan.is_running)(&crate::policy::names(p, dynamic)) {
+        return Err(tr::running_app().into());
+    }
     stage(Stage::Installing);
     match (fixed, discovered) {
         (Some(item), _) => managed::install(item, path),
@@ -233,7 +287,10 @@ fn cycle_with_index(
             remaining: before,
             failed: false,
             needs_admin: false,
-            deferred: available && action == Action::WaitForIdle,
+            deferred: match action {
+                Action::Wait(reason) if available => Some(reason),
+                _ => None,
+            },
             installer_errors: Vec::new(),
         });
     }
@@ -242,12 +299,24 @@ fn cycle_with_index(
     let dynamic = data
         .as_ref()
         .filter(|_| managed::active() && managed::supports_catalog());
+    let mut waiting = std::collections::HashMap::new();
     send(Event::Queue(before.clone()));
     for (index, p) in before.iter().enumerate().filter(|(_, p)| p.eligible()) {
+        let names = crate::policy::names(p, data.as_ref());
+        if (plan.is_running)(&names) {
+            waiting.insert(p.name.clone(), names);
+            send(Event::Step(index, Stage::Running));
+            continue;
+        }
         let result = upgrade_one(plan, p, dynamic, &mut run, |stage| {
             send(Event::Step(index, stage))
         });
         if let Err(e) = result {
+            if e == tr::running_app() {
+                waiting.insert(p.name.clone(), names);
+                send(Event::Step(index, Stage::Running));
+                continue;
+            }
             installer_errors.push(format!("{} — {}", p.name, e));
             send(Event::Step(index, Stage::Failed));
         } else {
@@ -256,11 +325,18 @@ fn cycle_with_index(
     }
     let failed = !installer_errors.is_empty();
     send(Event::Verifying);
-    let remaining = scan(plan, data.as_ref(), &mut run)?;
+    let mut remaining = scan(plan, data.as_ref(), &mut run)?;
+    for item in remaining.iter_mut().filter(|p| p.cask) {
+        if let Some(names) = waiting.get(&item.name) {
+            item.waiting_for = names.clone();
+        }
+    }
+    let running = remaining.iter().any(|p| !p.waiting_for.is_empty());
     let updated = before
         .into_iter()
         .filter(|p| {
             p.eligible()
+                && !(p.cask && waiting.contains_key(&p.name))
                 && !remaining
                     .iter()
                     .any(|r| r.name == p.name && r.cask == p.cask)
@@ -271,7 +347,7 @@ fn cycle_with_index(
         remaining,
         failed,
         needs_admin: false,
-        deferred: false,
+        deferred: (running && !failed).then_some(Wait::Running),
         installer_errors,
     })
 }
@@ -341,7 +417,12 @@ pub fn command() -> Result<Command> {
     Ok(cmd)
 }
 
-pub fn check(trigger: Trigger, prefs: Preferences, send: impl FnMut(Event)) -> Result<Summary> {
+pub fn check(
+    trigger: Trigger,
+    prefs: Preferences,
+    send: impl FnMut(Event),
+    retryable: &mut bool,
+) -> Result<Summary> {
     let path = if trigger == Trigger::Verify {
         log_path().with_file_name("Brewbit-verify.log")
     } else {
@@ -351,10 +432,15 @@ pub fn check(trigger: Trigger, prefs: Preferences, send: impl FnMut(Event)) -> R
     fs::create_dir_all(path.parent().unwrap()).map_err(io_error)?;
     let mut log = File::create(path).map_err(io_error)?;
     let mut needs_admin = false;
+    let mut failures = Vec::new();
     let mut result = cycle_with_index(
         || SignedIndex::load().ok(),
         send,
-        Plan { trigger, prefs },
+        Plan {
+            trigger,
+            prefs,
+            is_running: crate::policy::running,
+        },
         platform::idle,
         |args| {
             writeln!(log, "$ brew {}", args.join(" ")).map_err(io_error)?;
@@ -371,6 +457,7 @@ pub fn check(trigger: Trigger, prefs: Preferences, send: impl FnMut(Event)) -> R
             )
             .map_err(io_error)?;
             if !output.status.success() {
+                failures.push(crate::policy::transient(&output.stderr));
                 return Err(tr::brew_error(args[0]));
             }
             Ok(output.stdout)
@@ -381,12 +468,19 @@ pub fn check(trigger: Trigger, prefs: Preferences, send: impl FnMut(Event)) -> R
             writeln!(log, "Installer: {error}").map_err(io_error)?;
         }
     }
+    *retryable = !needs_admin
+        && !failures.is_empty()
+        && failures.iter().all(|v| *v)
+        && match &result {
+            Err(_) => true,
+            Ok(s) => s.installer_errors.len() == failures.len(),
+        };
     let status = match &mut result {
         Ok(summary) if needs_admin && summary.remaining.iter().any(Package::eligible) => {
             summary.needs_admin = true;
             "Administrator authentication required"
         }
-        Ok(summary) if summary.deferred => "Waiting for idle",
+        Ok(summary) if summary.deferred.is_some() => "Waiting for installation conditions",
         Ok(summary) if summary.failed => "Upgrade failed",
         Ok(_) => "Scan complete",
         Err(_) => "Scan failed",
@@ -395,6 +489,53 @@ pub fn check(trigger: Trigger, prefs: Preferences, send: impl FnMut(Event)) -> R
     result
 }
 
+pub fn terminal() -> Result<()> {
+    use std::process::Stdio;
+    let plan = Plan {
+        is_running: crate::policy::running,
+        trigger: Trigger::Manual,
+        prefs: Preferences::load(),
+    };
+    let index = SignedIndex::load().ok();
+    let packages = scan(plan, index.as_ref(), &mut |args| {
+        let out = command()?
+            .args(args)
+            .stderr(Stdio::inherit())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(tr::brew_error(args[0]));
+        }
+        Ok(out.stdout)
+    })?;
+    let mut failed = false;
+    for p in packages.iter().filter(|p| p.eligible()) {
+        if p.name.starts_with('-') || p.name.is_empty() {
+            return Err(tr::invalid_name().into());
+        }
+        if (plan.is_running)(&crate::policy::names(p, index.as_ref())) {
+            println!("{} · {}", p.name, tr::running_app());
+            continue;
+        }
+        let mut cmd = command()?;
+        cmd.stdin(Stdio::inherit()).arg("upgrade");
+        if p.cask {
+            cmd.args(["--cask", plan.flag()]);
+        } else {
+            cmd.arg("--formula");
+        }
+        failed |= !cmd
+            .arg(&p.name)
+            .status()
+            .map_err(|e| e.to_string())?
+            .success();
+    }
+    if failed {
+        Err(tr::terminal_failed().into())
+    } else {
+        Ok(())
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,9 +548,15 @@ mod tests {
     }
     fn scheduled() -> Plan {
         Plan {
+            is_running: |_| false,
             trigger: Trigger::Scheduled,
             prefs: Preferences {
                 hours: 6,
+                start: 1,
+                end: 6,
+                presentation: false,
+                ac_only: false,
+                night_only: false,
                 automatic: true,
                 idle_only: true,
                 include_self_updating: true,
@@ -418,6 +565,67 @@ mod tests {
         }
     }
 
+    #[test]
+    fn installation_conditions_combine_and_manual_bypasses_them() {
+        let mut plan = scheduled();
+        plan.prefs.night_only = true;
+        plan.prefs.ac_only = true;
+        let check = |night, ac, idle| conditions(plan.prefs, || night, || ac, || idle);
+        assert_eq!(check(false, true, true), Some(Wait::Night(1, 6)));
+        assert_eq!(check(true, false, true), Some(Wait::Power));
+        assert_eq!(check(true, true, false), Some(Wait::Idle));
+        assert_eq!(check(true, true, true), None);
+        plan.trigger = Trigger::Manual;
+        assert_eq!(plan.action(|| false), Action::Install);
+    }
+    #[test]
+    fn running_apps_wait_for_a_fresh_scan() {
+        let mut plan = scheduled();
+        plan.is_running = |names| names.iter().any(|name| name == "demo");
+        let s = cycle(
+            plan,
+            || true,
+            |args| {
+                assert_ne!(args[0], "upgrade");
+                Ok(OLD.into())
+            },
+        )
+        .unwrap();
+        assert_eq!(s.deferred, Some(Wait::Running));
+        assert!(!s.remaining[0].waiting_for.is_empty());
+        assert!(s.updated.is_empty());
+        let next = cycle(
+            scheduled(),
+            || true,
+            |args| {
+                assert_ne!(args[0], "upgrade");
+                Ok(EMPTY.into())
+            },
+        )
+        .unwrap();
+        assert!(next.remaining.is_empty());
+        assert!(next.deferred.is_none());
+    }
+    #[test]
+    fn presentation_blocks_automatic_installation() {
+        let mut plan = scheduled();
+        plan.prefs.presentation = true;
+        assert_eq!(plan.action(|| true), Action::Wait(Wait::Presentation));
+    }
+    #[test]
+    fn rule_scope_in_shared_terminal_and_background_scan() {
+        let app = parse_report(OLD.as_bytes(), None, &[]).unwrap().remove(0);
+        let rule = crate::policy::Rule::new(&app, true);
+        let report = |data: &str| {
+            parse_report(data.as_bytes(), None, std::slice::from_ref(&rule))
+                .unwrap()
+                .remove(0)
+        };
+        assert!(!report(OLD).eligible());
+        assert!(report(r#"{"casks":[],"formulae":[{"name":"demo","installed_versions":["1"],"current_version":"2"}]}"#).eligible());
+        assert!(report(&OLD.replace("2", "3")).eligible());
+        assert!(!report(&OLD.replace("2", "3").replace("false", "true")).eligible());
+    }
     #[test]
     fn idle_and_manual_policy() {
         let mut plan = scheduled();
@@ -431,7 +639,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(summary.deferred);
+        assert_eq!(summary.deferred, Some(Wait::Idle));
         plan.prefs.automatic = false;
         assert_eq!(plan.action(|| true), Action::Report);
         plan.trigger = Trigger::Manual;
@@ -461,7 +669,7 @@ mod tests {
     fn background_policy_respects_activity() {
         let mut plan = scheduled();
         assert_eq!(plan.action(|| true), Action::Install);
-        assert_eq!(plan.action(|| false), Action::WaitForIdle);
+        assert_eq!(plan.action(|| false), Action::Wait(Wait::Idle));
         plan.prefs.idle_only = false;
         assert_eq!(plan.action(|| false), Action::Install);
         plan.trigger = Trigger::Verify;

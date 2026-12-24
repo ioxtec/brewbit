@@ -13,6 +13,9 @@ use std::cell::{Cell, OnceCell, RefCell};
 pub struct Updater {
     controller: OnceCell<Retained<AnyObject>>,
     pending: RefCell<Option<RcBlock<dyn Fn()>>>,
+    target: RefCell<String>,
+    phase: Cell<&'static str>,
+    pub busy: Cell<bool>,
     manual: Cell<bool>,
     restarting: Cell<bool>,
 }
@@ -99,6 +102,73 @@ impl Updater {
         .unwrap_or_else(|| tr::never().into())
     }
 
+    pub fn phase(&self, item: &AnyObject, phase: &'static str) {
+        // SAFETY: SPUUpdaterDelegate supplies an SUAppcastItem.
+        let version: Retained<NSString> = unsafe { msg_send![item, displayVersionString] };
+        self.target.replace(version.to_string());
+        self.phase.set(phase);
+    }
+    pub fn details(&self) -> String {
+        let target = self.target.borrow();
+        if target.is_empty() {
+            return String::new();
+        }
+        let reason = if !self.pending() {
+            self.phase.get()
+        } else if self.busy.get() {
+            tr::wait_task()
+        } else if crate::settings::Preferences::load().paused() {
+            tr::presentation()
+        } else if !self.enabled() {
+            tr::auto_off()
+        } else if idle_only() && !crate::platform::idle() {
+            tr::waiting_idle()
+        } else if objc2_foundation::MainThreadMarker::new().is_some_and(|mtm| {
+            let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+            app.keyWindow().is_some() || app.modalWindow().is_some()
+        }) {
+            tr::wait_ui()
+        } else {
+            tr::ready_restart()
+        };
+        format!("→ {target} · {reason}")
+    }
+    pub fn next_check(&self) -> String {
+        let Some(engine) = self.engine() else {
+            return String::new();
+        };
+        // SAFETY: SPUUpdater exposes NSDate and NSTimeInterval.
+        let (date, interval): (Option<Retained<objc2_foundation::NSDate>>, f64) = unsafe {
+            (
+                msg_send![&*engine, lastUpdateCheckDate],
+                msg_send![&*engine, updateCheckInterval],
+            )
+        };
+        let Some(date) = date else {
+            return String::new();
+        };
+        if !self.enabled() || self.pending() {
+            return String::new();
+        }
+        let stamp = (date.timeIntervalSince1970() + interval) as i64;
+        format!(
+            "{} · {}",
+            tr::next_estimate(),
+            crate::progress::date(Some(stamp.to_string().into()))
+        )
+    }
+    pub fn status(&self) -> &'static str {
+        if self.engine().is_none() {
+            tr::no_sparkle()
+        } else if self.pending() {
+            tr::ready_restart()
+        } else if self.enabled() {
+            tr::auto_on()
+        } else {
+            tr::auto_off()
+        }
+    }
+
     pub fn enabled(&self) -> bool {
         self.engine().is_some_and(|u| unsafe {
             let checks: bool = msg_send![&*u, automaticallyChecksForUpdates];
@@ -170,6 +240,8 @@ impl Updater {
     }
 
     pub fn reset(&self) {
+        self.target.borrow_mut().clear();
+        self.phase.set("");
         self.pending.take();
         self.restarting.set(false);
     }

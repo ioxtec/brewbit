@@ -1,3 +1,4 @@
+mod alerts;
 mod brew;
 mod browser;
 mod catalog;
@@ -7,12 +8,20 @@ mod managed;
 mod menu;
 mod panel;
 mod platform;
+mod policy;
 mod progress;
 mod settings;
 mod tool_icons;
 mod updater;
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--terminal-upgrade") {
+        if let Err(e) = brew::terminal() {
+            eprintln!("{e}");
+            std::process::exit(1)
+        }
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--terminal-message") {
         let message = match std::env::args().nth(2).as_deref() {
             Some("intro") => i18n::terminal_intro(),

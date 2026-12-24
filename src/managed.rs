@@ -16,11 +16,14 @@ pub fn active() -> bool {
 }
 
 pub fn probe() -> io::Result<()> {
+    probe_with_timeout(Duration::from_secs(15))
+}
+pub fn probe_with_timeout(timeout: Duration) -> io::Result<()> {
     if !active() {
         return Err(io::Error::other("service unavailable"));
     }
     let mut connection = UnixStream::connect(SOCKET)?;
-    connection.set_read_timeout(Some(Duration::from_secs(15)))?;
+    connection.set_read_timeout(Some(timeout))?;
     connection.write_all(&[0xff; 9])?;
     let mut reply = [0];
     connection.read_exact(&mut reply)?;

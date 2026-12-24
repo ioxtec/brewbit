@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+- Defer recognized running applications and check again before upgrading.
+- Use Update rules in the menu to skip a version or hold a package. Brewbit's Terminal script follows these rules.
+- Retry temporary network failures after 5, 15 and 45 minutes.
+- Set custom installation hours, including windows across midnight.
+- Add a presentation pause, quiet mode, optional weekly summaries and menu bar icon hiding.
+- Review Sparkle download stages, restart blockers, estimated checks and installer connectivity in tabbed settings.
+- Optionally start scheduled Homebrew installations only on AC power or within a local time window. Checks continue normally and Update Now bypasses these restrictions.
+- See why an installation is waiting in the menu bar panel.
+
 ## 0.2.5
 
 - The menu bar panel now groups footer icons closer to their labels and leaves more space below the divider.

@@ -2,7 +2,14 @@ use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
+    fn CGMainDisplayID() -> u32;
+    fn CGDisplayIsInMirrorSet(display: u32) -> u32;
     fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
+}
+
+pub fn mirrored() -> bool {
+    // SAFETY: Query only display configuration, without capturing screen contents.
+    unsafe { CGDisplayIsInMirrorSet(CGMainDisplayID()) != 0 }
 }
 
 pub fn idle() -> bool {
@@ -38,4 +45,47 @@ pub fn set_login(enable: bool) -> bool {
             msg_send![&*service, unregisterAndReturnError: error]
         }
     }
+}
+
+fn output(tool: &str, args: &[&str]) -> Option<String> {
+    let result = std::process::Command::new(tool)
+        .args(args)
+        .env("LC_ALL", "C")
+        .output()
+        .ok()?;
+    result
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&result.stdout).into_owned())
+}
+
+pub fn night_window(start: usize, end: usize) -> bool {
+    output("/bin/date", &["+%H"])
+        .and_then(|s| s.trim().parse::<u8>().ok())
+        .is_some_and(|hour| in_window(hour as usize, start, end))
+}
+
+pub fn on_ac() -> bool {
+    output("/usr/bin/pmset", &["-g", "batt"]).is_some_and(|s| {
+        s.lines()
+            .next()
+            .is_some_and(|line| line.contains("'AC Power'"))
+    })
+}
+
+fn in_window(hour: usize, start: usize, end: usize) -> bool {
+    if start < end {
+        (start..end).contains(&hour)
+    } else {
+        hour >= start || hour < end
+    }
+}
+#[test]
+fn overnight() {
+    assert!(in_window(23, 22, 6));
+    assert!(in_window(0, 22, 6));
+    assert!(!in_window(6, 22, 6));
+    assert!(!in_window(21, 22, 6));
+    assert!(in_window(1, 1, 6));
+    assert!(in_window(12, 0, 0));
 }

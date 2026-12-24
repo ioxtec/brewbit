@@ -5,6 +5,7 @@ use std::{fs, path::PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Stage {
+    Running,
     Waiting,
     Fetching,
     Installing,
@@ -123,6 +124,7 @@ impl Dashboard {
                 if let Some((p, s)) = self.queue.get_mut(i) {
                     *s = stage;
                     let label = match stage {
+                        Stage::Running => tr::running_app(),
                         Stage::Fetching => tr::fetching(),
                         Stage::Installing => tr::installing(),
                         Stage::Upgrading => tr::upgrading(),
@@ -168,6 +170,8 @@ impl Dashboard {
             .map(|p| {
                 let stage = if !p.eligible() {
                     Stage::Pinned
+                } else if !p.waiting_for.is_empty() {
+                    Stage::Running
                 } else if s
                     .installer_errors
                     .iter()
@@ -192,8 +196,17 @@ impl Dashboard {
         } else {
             tr::current().into()
         };
-        self.subtitle = if s.deferred {
-            tr::waiting_idle().into()
+        self.subtitle = if let Some(reason) = s.deferred {
+            use crate::brew::Wait;
+            match reason {
+                Wait::Idle => tr::waiting_idle().into(),
+                Wait::Power => tr::waiting_power().into(),
+                Wait::Running => tr::running_app().into(),
+                Wait::Presentation => tr::presentation().into(),
+                Wait::Night(start, end) => {
+                    format!("{} {start:02}:00–{end:02}:00", tr::waiting_night())
+                }
+            }
         } else if s.needs_admin {
             tr::finish_terminal().into()
         } else if s.failed {
@@ -232,7 +245,7 @@ mod tests {
                 remaining: vec![],
                 failed: false,
                 needs_admin: false,
-                deferred: false,
+                deferred: None,
                 installer_errors: vec![],
             }),
             "06:05",

@@ -34,6 +34,32 @@ inactivity. If a task is running, Brewbit finishes it first. Sparkle can also in
 update when you quit. macOS may request authorization for protected locations.
 Self-updates do not install or replace the optional system service.
 
+## Update controls in 0.3.0
+
+- **Homebrew** sets the scan interval and conditions for starting a scheduled
+  batch. Hours are local, the end is exclusive and matching hours allow the
+  full day. Update Now bypasses scheduling conditions but respects package
+  holds and running apps.
+- **More → Update rules** lets you skip the exact version in the queue or
+  hold a package until you remove its rule. Existing Homebrew pins are
+  independent. Rules apply to direct Brewbit upgrades and its Terminal
+  script. They cannot control other Homebrew commands or dependency changes.
+- Brewbit matches running casks by app filename, display name and package
+  token. It checks deferred apps every minute and rescans before upgrading.
+  A renamed app or a background tool may not match.
+- Temporary network failures schedule another check in 5, 15 and 45 minutes
+  before returning to the regular schedule. A scheduled retry still respects
+  your preferences.
+- **Notifications** includes a manual presentation pause for automatic
+  installs, background restarts and alerts. Quiet mode suppresses success
+  notices and automatic Terminal launches, and pauses when the main display
+  is mirrored. Use the manual pause for screen sharing without mirroring.
+  Weekly totals count verified updates at the first check after seven days.
+  Reopen Brewbit from Applications to reveal a hidden menu bar icon.
+- **Brewbit** shows a snapshot of Sparkle activity and checks whether the
+  installer responds. The next check is an estimate based on Sparkle's last
+  check and interval. Download status is reported in stages.
+
 ## Build from source
 
 Install stable Rust (edition 2024) and Apple command line tools.

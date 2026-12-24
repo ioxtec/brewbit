@@ -1,5 +1,5 @@
 use crate::i18n as tr;
-use crate::{brew::Trigger, platform, settings, settings::Preferences};
+use crate::{brew::Trigger, settings, settings::Preferences};
 use crate::{
     brew::{self, Summary},
     browser::Browser,
@@ -15,10 +15,12 @@ use objc2::{
     runtime::{AnyObject, Sel},
     sel,
 };
+use objc2_app_kit::NSApplicationDelegate;
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSButton, NSMenu, NSMenuItem,
     NSPopoverWillCloseNotification, NSSquareStatusItemLength, NSStatusBar, NSStatusItem,
 };
+use objc2_foundation::NSObjectProtocol;
 use objc2_foundation::{MainThreadMarker, NSNotificationCenter, NSObject, NSString, NSTimer};
 use std::{
     cell::{Cell, OnceCell, RefCell},
@@ -28,8 +30,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-const IDLE_RETRY: Duration = Duration::from_secs(60);
+const CONDITION_RETRY: Duration = Duration::from_secs(60);
 struct Work {
+    retryable: bool,
     check: Option<Result<Summary, String>>,
     library: Result<Library, String>,
     message: String,
@@ -37,6 +40,8 @@ struct Work {
 type Worker = JoinHandle<Work>;
 
 struct State {
+    retries: Cell<usize>,
+    rules: RefCell<Vec<crate::policy::Rule>>,
     updater: crate::updater::Updater,
     retry_scheduled: Cell<bool>,
     status: Retained<NSStatusItem>,
@@ -52,7 +57,7 @@ struct State {
     worker: RefCell<Option<Worker>>,
     timer: RefCell<Option<Retained<NSTimer>>>,
     verify: bool,
-    idle_deadline: Cell<Option<SystemTime>>,
+    defer_deadline: Cell<Option<SystemTime>>,
 }
 
 define_class!(
@@ -62,7 +67,31 @@ define_class!(
     #[ivars = State]
     struct Controller;
 
+    unsafe impl NSObjectProtocol for Controller {}
+    unsafe impl NSApplicationDelegate for Controller{
+        #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
+        fn handle_reopen(&self,_app:&NSApplication,_visible:bool)->bool{
+            self.ivars().status.setVisible(true);
+            true
+        }
+    }
     impl Controller {
+        #[unsafe(method(changeRule:))]
+        fn change_rule(&self,sender:&NSMenuItem){
+            let state=self.ivars();
+            if state.worker.borrow().is_some(){return}
+            if let Some(rule)=state.rules.borrow().get(sender.tag() as usize).cloned(){
+                crate::policy::toggle(rule);
+                self.start(Trigger::Preview);
+            }
+        }
+        #[unsafe(method(updater:didFindValidUpdate:))]
+        fn found(&self,_u:&AnyObject,item:&AnyObject){self.ivars().updater.phase(item,tr::found_self());}
+        #[unsafe(method(updater:willDownloadUpdate:withRequest:))]
+        fn downloading(&self,_u:&AnyObject,item:&AnyObject,_request:&AnyObject){self.ivars().updater.phase(item,tr::down_self());}
+        #[unsafe(method(updater:didDownloadUpdate:))]
+        fn downloaded(&self,_u:&AnyObject,item:&AnyObject){self.ivars().updater.phase(item,tr::got_self());}
+
         #[unsafe(method(panelWillClose:))]
         fn panel_will_close(&self, _notification: &AnyObject) {
             self.ivars().panel.stop_monitoring();
@@ -125,7 +154,7 @@ define_class!(
         #[unsafe(method(openSettings:))]
         fn open_settings(&self, _sender: &AnyObject) {
             self.ivars().panel.close();
-            if settings::show(self.mtm(), &self.ivars().updater) { self.start(Trigger::Scheduled); }
+            if self.ivars().worker.borrow().is_none() && settings::show(self.mtm(), &self.ivars().updater) { self.start(Trigger::Scheduled); }
         }
 
         #[unsafe(method(manageInstaller:))]
@@ -171,6 +200,7 @@ define_class!(
 
         #[unsafe(method(updater:willInstallUpdateOnQuit:immediateInstallationBlock:))]
         fn on_download(&self, _updater: &AnyObject, _item: &AnyObject, handler: &block2::Block<dyn Fn()>) -> bool {
+            self.ivars().updater.phase(_item,tr::got_self());
             self.ivars().updater.defer(handler, false);
             self.draw();
             self.retry_restart();
@@ -205,7 +235,7 @@ define_class!(
                 return;
             }
             let app = NSApplication::sharedApplication(self.mtm());
-            let interacting = state.panel.popover().isShown() || app.keyWindow().is_some() || app.modalWindow().is_some();
+            let interacting = Preferences::load().paused() || state.panel.popover().isShown() || app.keyWindow().is_some() || app.modalWindow().is_some();
             let busy = state.worker.borrow().is_some();
             state.updater.resume(busy, interacting);
             if state.updater.pending() {
@@ -270,6 +300,7 @@ impl Controller {
                 .map(|a| catalog::install(&a).unwrap_or_else(|e| e))
                 .unwrap_or_default();
             Work {
+                retryable: false,
                 check: None,
                 library: catalog::load(),
                 message,
@@ -290,18 +321,40 @@ impl Controller {
         state.dashboard.borrow_mut().begin(tr::checking(), true);
         self.browser().update(true, tr::checking_available());
         self.draw();
-        state.worker.replace(Some(thread::spawn(move || Work {
-            check: Some(brew::check(trigger, prefs, |event| {
-                let _ = tx.send(event);
-            })),
-            library: catalog::load(),
-            message: String::new(),
+        state.worker.replace(Some(thread::spawn(move || {
+            let mut retryable = false;
+            Work {
+                check: Some(brew::check(
+                    trigger,
+                    prefs,
+                    |event| {
+                        let _ = tx.send(event);
+                    },
+                    &mut retryable,
+                )),
+                retryable,
+                library: catalog::load(),
+                message: String::new(),
+            }
         })));
         self.schedule(Duration::from_millis(250));
     }
 
     fn draw(&self) {
         let s = self.ivars();
+        let hide = {
+            let d = s.dashboard.borrow();
+            crate::alerts::hidden()
+                && !s.panel.popover().isShown()
+                && !d.busy
+                && !d.running
+                && !d.error
+                && !d.admin
+                && d.queue.is_empty()
+                && !s.updater.pending()
+        };
+        s.status.setVisible(!hide);
+        s.updater.busy.set(s.worker.borrow().is_some());
         s.panel.render(
             self,
             &s.status,
@@ -344,19 +397,51 @@ impl Controller {
         self.ivars().timer.replace(Some(timer));
     }
 
+    fn blocker(&self) -> Option<brew::Wait> {
+        if let Some(reason) = brew::blocker(Preferences::load(), crate::platform::idle) {
+            return Some(reason);
+        }
+        let previous = self.ivars().previous.borrow();
+        let summary = previous.as_ref()?.as_ref().ok()?;
+        let mut apps = summary
+            .remaining
+            .iter()
+            .filter(|p| !p.waiting_for.is_empty())
+            .peekable();
+        if apps.peek().is_some() && apps.all(|p| crate::policy::running(&p.waiting_for)) {
+            return Some(brew::Wait::Running);
+        }
+        None
+    }
     fn poll(&self) {
         let state = self.ivars();
         let finished = state.worker.borrow().as_ref().map(Worker::is_finished);
         match finished {
-            None if state
-                .idle_deadline
-                .get()
-                .is_some_and(|deadline| SystemTime::now() < deadline)
-                && !platform::idle() =>
-            {
-                return self.schedule(IDLE_RETRY);
+            None => {
+                if state
+                    .defer_deadline
+                    .get()
+                    .is_some_and(|deadline| SystemTime::now() < deadline)
+                    && let Some(reason) = self.blocker()
+                {
+                    let mut previous = state.previous.borrow_mut();
+                    if let Some(Ok(summary)) = previous.as_mut()
+                        && summary.deferred != Some(reason)
+                    {
+                        summary.deferred = Some(reason);
+                        drop(previous);
+                        if let Some(result) = state.previous.borrow().as_ref() {
+                            state
+                                .dashboard
+                                .borrow_mut()
+                                .finish(result, &state.last_time.borrow());
+                        }
+                        self.draw();
+                    }
+                    return self.schedule(CONDITION_RETRY);
+                }
+                return self.start(Trigger::Scheduled);
             }
-            None => return self.start(Trigger::Scheduled),
             Some(false) => {
                 self.receive();
                 return self.schedule(Duration::from_millis(250));
@@ -369,6 +454,7 @@ impl Controller {
             .unwrap()
             .join()
             .unwrap_or_else(|_| Work {
+                retryable: false,
                 check: Some(Err(tr::worker_error().into())),
                 library: Err(tr::catalog_error().into()),
                 message: String::new(),
@@ -383,20 +469,37 @@ impl Controller {
             Err(error) => browser.update(false, &error),
         }
         let fresh = result.check.is_some();
+        let mut retry = state.retries.get() > 0;
         if let Some(check) = result.check {
-            let waiting = check.as_ref().is_ok_and(|s| s.deferred);
-            let deadline = if state.preview.replace(false) {
-                state.next.get()
+            let waiting = check.as_ref().is_ok_and(|s| s.deferred.is_some());
+            let preview = state.preview.replace(false);
+            let backoff = if !preview && result.retryable {
+                crate::policy::backoff(state.retries.get())
             } else {
+                None
+            };
+            let deadline = if preview {
+                state.next.get()
+            } else if let Some(delay) = backoff {
+                retry = true;
+                state.retries.set(state.retries.get() + 1);
+                SystemTime::now() + delay
+            } else {
+                retry = false;
+                state.retries.set(0);
                 SystemTime::now() + Preferences::load().interval()
             };
+            if !preview && !state.verify {
+                crate::alerts::finish(&check, retry);
+            }
             state.next.set(deadline);
-            let keep_waiting = state.idle_deadline.get().is_some()
+            let keep_waiting = preview
+                && state.defer_deadline.get().is_some()
                 && check
                     .as_ref()
                     .is_ok_and(|s| s.remaining.iter().any(|p| p.eligible()) && !s.failed);
             state
-                .idle_deadline
+                .defer_deadline
                 .set((waiting || keep_waiting).then_some(deadline));
             state.previous.replace(Some(check));
             let date = Command::new("/bin/date")
@@ -412,14 +515,27 @@ impl Controller {
             .get()
             .duration_since(SystemTime::now())
             .unwrap_or(Duration::from_secs(1));
-        self.schedule(if state.idle_deadline.get().is_some() {
-            IDLE_RETRY.min(delay)
+        self.schedule(if state.defer_deadline.get().is_some() {
+            CONDITION_RETRY.min(delay)
         } else {
             delay
         });
         if let Some(result) = state.previous.borrow().as_ref() {
             let mut d = state.dashboard.borrow_mut();
             d.finish(result, &state.last_time.borrow());
+            if retry {
+                let stamp = state
+                    .next
+                    .get()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                d.subtitle = format!(
+                    "{} · {}",
+                    tr::retry_time(),
+                    crate::progress::date(Some(stamp.to_string().into()))
+                );
+            }
             if fresh
                 && let Ok(summary) = result
                 && !summary.updated.is_empty()
@@ -437,7 +553,12 @@ impl Controller {
             state.updater.resume(false, false);
         }
         self.draw();
-        if fresh && state.dashboard.borrow().admin && Preferences::load().open_terminal {
+        if fresh
+            && state.dashboard.borrow().admin
+            && !crate::alerts::quiet()
+            && !Preferences::load().paused()
+            && Preferences::load().open_terminal
+        {
             settings::open_terminal(self.mtm());
         }
         if state.verify {
@@ -468,6 +589,41 @@ impl Controller {
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         if self.ivars().dashboard.borrow().admin {
             add(tr::terminal_menu(), Some(sel!(openTerminal:)), true);
+        }
+        let mut choices = Vec::new();
+        for r in crate::policy::rules().unwrap_or_default() {
+            choices.push((format!("{} · {}", tr::remove_rule(), r.title()), r));
+        }
+        for (p, _) in &self.ivars().dashboard.borrow().queue {
+            if !p.eligible() {
+                continue;
+            }
+            for (skip, label) in [(true, tr::skip_rule()), (false, tr::pin_rule())] {
+                let rule = crate::policy::Rule::new(p, skip);
+                choices.push((format!("{} · {}", label, rule.title()), rule));
+            }
+        }
+        if !choices.is_empty() {
+            let parent = NSMenuItem::new(mtm);
+            parent.setTitle(&NSString::from_str(tr::rules_menu()));
+            parent.setEnabled(!busy);
+            let submenu = NSMenu::new(mtm);
+            let mut rules = self.ivars().rules.borrow_mut();
+            rules.clear();
+            for (text, rule) in choices {
+                let item = NSMenuItem::new(mtm);
+                item.setTitle(&NSString::from_str(&text));
+                item.setTag(rules.len() as isize);
+                rules.push(rule);
+                // SAFETY: The controller owns the menu actions for this session.
+                unsafe {
+                    item.setTarget(Some(self));
+                    item.setAction(Some(sel!(changeRule:)));
+                }
+                submenu.addItem(&item);
+            }
+            parent.setSubmenu(Some(&submenu));
+            menu.addItem(&parent);
         }
         add(tr::helper_menu(), Some(sel!(manageInstaller:)), !busy);
         add(tr::settings_menu(), Some(sel!(openSettings:)), !busy);
@@ -500,6 +656,10 @@ impl Controller {
             Some(sel!(checkBrewbit:)),
             !busy && updater.can_check(),
         );
+        let details = updater.details();
+        if !details.is_empty() {
+            add(&details, None, false);
+        }
         add(tr::changes(), Some(sel!(releaseNotes:)), true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         add(tr::quit(), Some(sel!(terminate:)), !busy);
@@ -516,6 +676,8 @@ pub fn run(verify: bool) {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let obj = Controller::alloc(mtm).set_ivars(State {
+        retries: Cell::new(0),
+        rules: RefCell::new(vec![]),
         updater: Default::default(),
         retry_scheduled: Cell::new(false),
         panel: Panel::new(mtm),
@@ -533,7 +695,7 @@ pub fn run(verify: bool) {
         worker: RefCell::new(None),
         timer: RefCell::new(None),
         verify,
-        idle_deadline: Cell::new(None),
+        defer_deadline: Cell::new(None),
     });
     // SAFETY: Initialize NSObject exactly once and use a matching NSTimer selector.
     let controller: Retained<Controller> = unsafe { msg_send![super(obj), init] };
@@ -547,6 +709,7 @@ pub fn run(verify: bool) {
         );
     }
     // SAFETY: The controller outlives the status button and accepts the sender argument.
+    app.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*controller)));
     let status = &controller.ivars().status;
     if let Some(button) = status.button(mtm) {
         unsafe {

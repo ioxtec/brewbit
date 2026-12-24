@@ -75,6 +75,11 @@ fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, browser: &Browser) {
             tr::error(),
             NSColor::systemOrangeColor(),
         ),
+        Stage::Running => (
+            "pause.circle",
+            tr::open_app_wait(),
+            NSColor::secondaryLabelColor(),
+        ),
         Stage::Pinned => ("pin.fill", tr::pinned(), NSColor::secondaryLabelColor()),
         Stage::Updated => (
             "checkmark.circle.fill",

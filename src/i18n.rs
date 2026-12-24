@@ -286,10 +286,10 @@ message!(
 );
 message!(
     run_upgrade,
-    "Run brew upgrade --greedy in Terminal",
-    "W Terminalu uruchom polecenie brew upgrade --greedy",
-    "Führe brew upgrade --greedy im Terminal aus",
-    "Ejecuta brew upgrade --greedy en Terminal"
+    "Open Upgrade.command in Brewbit.app/Contents/Resources",
+    "Otwórz Upgrade.command w Brewbit.app/Contents/Resources",
+    "Öffne Upgrade.command in Brewbit.app/Contents/Resources",
+    "Abre Upgrade.command en Brewbit.app/Contents/Resources"
 );
 message!(
     admin_title,
@@ -922,4 +922,184 @@ message!(
     "Brewbit uruchomi się ponownie po zakończeniu bieżącego zadania",
     "Brewbit startet nach Abschluss der Aufgabe neu",
     "Brewbit se reiniciará cuando finalice la tarea actual"
+);
+
+message!(
+    ac_only,
+    "Start automatic installs only on AC power",
+    "Rozpoczynaj instalacje automatyczne tylko na zasilaczu",
+    "Automatische Installation nur mit Netzstrom starten",
+    "Iniciar instalaciones solo con corriente externa"
+);
+message!(
+    night_only,
+    "Limit automatic installation hours",
+    "Ogranicz godziny automatycznych instalacji",
+    "Installationszeiten einschränken",
+    "Limitar horario de instalación"
+);
+message!(
+    waiting_power,
+    "Waiting for AC power",
+    "Czekam na podłączenie zasilacza",
+    "Warte auf Netzstrom",
+    "Esperando alimentación externa"
+);
+message!(
+    waiting_night,
+    "Install window",
+    "Instalacja",
+    "Installation",
+    "Instalación"
+);
+message!(
+    ready_restart,
+    "Ready to restart",
+    "Gotowe do restartu",
+    "Bereit zum Neustart",
+    "Listo para reiniciar"
+);
+message!(
+    auto_on,
+    "Automatic updates on",
+    "Automatyczne aktualizacje włączone",
+    "Automatische Updates aktiv",
+    "Actualizaciones automáticas activadas"
+);
+message!(
+    auto_off,
+    "Automatic updates off",
+    "Automatyczne aktualizacje wyłączone",
+    "Automatische Updates aus",
+    "Actualizaciones automáticas desactivadas"
+);
+message!(
+    running_app,
+    "Waiting for apps to quit",
+    "Czekam na zamknięcie aplikacji",
+    "Warte auf das Beenden der Apps",
+    "Esperando que se cierren las apps"
+);
+message!(open_app_wait, "Open", "Otwarta", "Offen", "Abierta");
+message!(
+    presentation,
+    "Presentation pause",
+    "Przerwa na prezentację",
+    "Präsentationspause",
+    "Pausa de presentación"
+);
+message!(
+    quiet,
+    "Quiet mode · only actionable alerts",
+    "Tryb cichy · tylko ważne alerty",
+    "Ruhemodus · nur wichtige Hinweise",
+    "Modo silencioso · solo alertas importantes"
+);
+message!(
+    weekly,
+    "Weekly summary",
+    "Podsumowanie tygodniowe",
+    "Wochenbericht",
+    "Resumen semanal"
+);
+message!(
+    hide_ok,
+    "Hide icon when up to date · reopen Brewbit to show",
+    "Ukryj ikonę po aktualizacji · otwórz Brewbit, aby ją pokazać",
+    "Symbol ausblenden · zum Anzeigen Brewbit öffnen",
+    "Ocultar icono al día · abrir Brewbit para mostrar"
+);
+message!(
+    window_hint,
+    "Local time · same hours allow all day",
+    "Czas lokalny · równe godziny oznaczają całą dobę",
+    "Ortszeit · gleiche Stunden erlauben den ganzen Tag",
+    "Hora local · horas iguales permiten todo el día"
+);
+message!(
+    alerts_tab,
+    "Notifications",
+    "Powiadomienia",
+    "Mitteilungen",
+    "Avisos"
+);
+message!(
+    rules_menu,
+    "Update rules",
+    "Reguły aktualizacji",
+    "Update-Regeln",
+    "Reglas de actualización"
+);
+message!(pin_rule, "Pin", "Zablokuj", "Fixieren", "Fijar");
+message!(skip_rule, "Skip", "Pomiń", "Überspringen", "Omitir");
+message!(remove_rule, "Remove", "Usuń", "Entfernen", "Quitar");
+message!(
+    next_estimate,
+    "Estimated check",
+    "Następne sprawdzenie ok.",
+    "Nächste Prüfung ca.",
+    "Próxima comprobación aprox."
+);
+message!(
+    retry_time,
+    "Retry",
+    "Kolejna próba",
+    "Neuer Versuch",
+    "Reintento"
+);
+message!(
+    ready_helper,
+    "Installer responding",
+    "Pomocnik instalacji odpowiada",
+    "Installationshilfe antwortet",
+    "El instalador responde"
+);
+message!(
+    no_helper,
+    "Installer unavailable",
+    "Instalator niedostępny",
+    "Installer nicht verfügbar",
+    "Instalador no disponible"
+);
+message!(
+    wait_ui,
+    "Waiting for Brewbit windows to close",
+    "Czekam na zamknięcie okien Brewbit",
+    "Warte auf Schließen der Fenster",
+    "Esperando cierre de ventanas"
+);
+message!(
+    wait_task,
+    "Waiting for Homebrew",
+    "Czekam na Homebrew",
+    "Warte auf Homebrew",
+    "Esperando a Homebrew"
+);
+message!(
+    found_self,
+    "Update found",
+    "Znaleziono aktualizację",
+    "Update gefunden",
+    "Actualización encontrada"
+);
+message!(
+    down_self,
+    "Downloading…",
+    "Pobieranie…",
+    "Download läuft…",
+    "Descargando…"
+);
+message!(
+    got_self,
+    "Downloaded",
+    "Pobrano",
+    "Heruntergeladen",
+    "Descargado"
+);
+message!(
+    week_count(n),
+    "Updates this week: {}",
+    "Aktualizacje w tygodniu: {}",
+    "Updates diese Woche: {}",
+    "Actualizaciones semanales: {}"
 );

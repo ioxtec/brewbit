@@ -5,7 +5,8 @@ use crate::{
 };
 use objc2::{MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSButton, NSPopUpButton, NSView,
+    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSButton, NSPopUpButton, NSTabView,
+    NSTabViewItem, NSTextField, NSView,
 };
 use objc2_foundation::{
     MainThreadMarker, NSPoint, NSRect, NSSize, NSString, NSUserDefaults, ns_string,
@@ -17,7 +18,12 @@ const HOURS: [usize; 5] = [1, 3, 6, 12, 24];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Preferences {
     pub hours: usize,
+    pub start: usize,
+    pub end: usize,
+    pub presentation: bool,
     pub automatic: bool,
+    pub ac_only: bool,
+    pub night_only: bool,
     pub idle_only: bool,
     pub include_self_updating: bool,
     pub open_terminal: bool,
@@ -27,13 +33,29 @@ impl Preferences {
     pub fn load() -> Self {
         let d = NSUserDefaults::standardUserDefaults();
         let hours = d.integerForKey(ns_string!("IntervalHours")) as usize;
+        let hour = |key: &NSString, fallback| {
+            if d.objectForKey(key).is_some() {
+                (d.integerForKey(key) as usize).min(23)
+            } else {
+                fallback
+            }
+        };
         Self {
+            start: hour(ns_string!("StartHour"), 1),
+            end: hour(ns_string!("EndHour"), 6),
+            presentation: d.boolForKey(ns_string!("Presentation")),
             hours: if HOURS.contains(&hours) { hours } else { 6 },
+            ac_only: d.boolForKey(ns_string!("ACOnly")),
+            night_only: d.boolForKey(ns_string!("NightOnly")),
             automatic: !d.boolForKey(ns_string!("CheckOnly")),
             idle_only: !d.boolForKey(ns_string!("InstallWhileActive")),
             include_self_updating: !d.boolForKey(ns_string!("SkipSelfUpdating")),
             open_terminal: d.boolForKey(ns_string!("OpenTerminalForAdminUpdates")),
         }
+    }
+
+    pub fn paused(self) -> bool {
+        self.presentation || (crate::alerts::quiet() && platform::mirrored())
     }
 
     pub fn interval(self) -> Duration {
@@ -42,6 +64,11 @@ impl Preferences {
 
     fn save(self) {
         let d = NSUserDefaults::standardUserDefaults();
+        d.setInteger_forKey(self.start as isize, ns_string!("StartHour"));
+        d.setInteger_forKey(self.end as isize, ns_string!("EndHour"));
+        d.setBool_forKey(self.presentation, ns_string!("Presentation"));
+        d.setBool_forKey(self.ac_only, ns_string!("ACOnly"));
+        d.setBool_forKey(self.night_only, ns_string!("NightOnly"));
         d.setInteger_forKey(self.hours as isize, ns_string!("IntervalHours"));
         d.setBool_forKey(!self.automatic, ns_string!("CheckOnly"));
         d.setBool_forKey(!self.idle_only, ns_string!("InstallWhileActive"));
@@ -56,6 +83,7 @@ impl Preferences {
 struct Dialog {
     alert: Retained<NSAlert>,
     interval: Retained<NSPopUpButton>,
+    times: [Retained<NSPopUpButton>; 2],
     options: Vec<Retained<NSButton>>,
 }
 
@@ -64,12 +92,47 @@ impl Dialog {
         let prefs = Preferences::load();
         let alert = NSAlert::new(mtm);
         alert.setMessageText(&NSString::from_str(tr::settings_title()));
-        alert.setInformativeText(&NSString::from_str(tr::schedule()));
         let rect = |x, y, w, h| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
-        let view = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., 435., 336.));
+        let tabs = NSTabView::initWithFrame(NSTabView::alloc(mtm), rect(0., 0., 500., 360.));
+        let pages = ["Homebrew", tr::alerts_tab(), "Brewbit"].map(|name| {
+            let item = NSTabViewItem::new();
+            item.setLabel(&NSString::from_str(name));
+            let page = NSView::initWithFrame(NSView::alloc(mtm), rect(0., 0., 470., 310.));
+            item.setView(Some(&page));
+            tabs.addTabViewItem(&item);
+            page
+        });
+        let label = |page: usize, y: f64, text: &str| {
+            let value = NSString::from_str(text);
+            let field = NSTextField::labelWithString(&value, mtm);
+            field.setFrame(rect(15., y, 446., 21.));
+            field.setToolTip(Some(&value));
+            pages[page].addSubview(&field);
+        };
+        label(0, 279., tr::schedule());
+        let times = [prefs.start, prefs.end].map(|selected| {
+            let button = NSPopUpButton::initWithFrame_pullsDown(
+                NSPopUpButton::alloc(mtm),
+                rect(0., 0., 94., 26.),
+                false,
+            );
+            for h in 0..24 {
+                button.addItemWithTitle(&NSString::from_str(&format!("{h:02}:00")));
+            }
+            button.selectItemAtIndex(selected as isize);
+            button
+        });
+        for (i, t) in times.iter().enumerate() {
+            t.setFrameOrigin(NSPoint::new(31. + i as f64 * 115., 51.));
+            pages[0].addSubview(t);
+        }
+        let dash = NSTextField::labelWithString(ns_string!("–"), mtm);
+        dash.setFrame(rect(132., 53., 15., 20.));
+        pages[0].addSubview(&dash);
+        label(0, 22., tr::window_hint());
         let interval = NSPopUpButton::initWithFrame_pullsDown(
             NSPopUpButton::alloc(mtm),
-            rect(0., 302., 182., 28.),
+            rect(13., 248., 182., 28.),
             false,
         );
         for (index, hours) in HOURS.iter().enumerate() {
@@ -78,13 +141,34 @@ impl Dialog {
                 interval.selectItemAtIndex(index as isize);
             }
         }
-        view.addSubview(&interval);
-        let heading = objc2_app_kit::NSTextField::labelWithString(
-            &NSString::from_str(&tr::last_check(updater::version(), updater.last_check())),
-            mtm,
-        );
-        heading.setFrame(rect(0., 78., 400., 20.));
-        view.addSubview(&heading);
+        pages[0].addSubview(&interval);
+        let path = objc2_foundation::NSBundle::mainBundle()
+            .bundlePath()
+            .to_string();
+        for (i, text) in [
+            if updater.status() == tr::no_sparkle() {
+                format!("Brewbit {}", updater::version())
+            } else {
+                tr::last_check(updater::version(), updater.last_check())
+            },
+            updater.status().to_owned(),
+            updater.details(),
+            updater.next_check(),
+            if crate::managed::probe_with_timeout(Duration::from_millis(300)).is_ok() {
+                tr::ready_helper()
+            } else {
+                tr::no_helper()
+            }
+            .to_owned(),
+            path,
+        ]
+        .iter()
+        .filter(|s| !s.is_empty())
+        .enumerate()
+        {
+            label(2, 202. - i as f64 * 31., text);
+        }
+        let d = NSUserDefaults::standardUserDefaults();
         let options = [
             (tr::automatic(), prefs.automatic),
             (tr::idle(), prefs.idle_only),
@@ -92,8 +176,14 @@ impl Dialog {
             (tr::login(), platform::login_status() == 1),
             (tr::terminal(), prefs.open_terminal),
             (tr::icons(), crate::icons::enabled()),
+            (tr::ac_only(), prefs.ac_only),
+            (tr::night_only(), prefs.night_only),
             (tr::self_update(), updater.enabled()),
             (tr::idle_restart(), updater::idle_only()),
+            (tr::presentation(), prefs.presentation),
+            (tr::quiet(), d.boolForKey(ns_string!("Quiet"))),
+            (tr::weekly(), d.boolForKey(ns_string!("Weekly"))),
+            (tr::hide_ok(), d.boolForKey(ns_string!("HideOK"))),
         ]
         .into_iter()
         .enumerate()
@@ -109,26 +199,45 @@ impl Dialog {
             };
             button.setState(isize::from(checked));
             button.sizeToFit();
-            button.setFrameOrigin(NSPoint::new(
-                1.,
-                269. - index as f64 * 33. - if index >= 6 { 25. } else { 0. },
-            ));
-            view.addSubview(&button);
+            let (page, y) = [
+                (0, 214.),
+                (0, 183.),
+                (0, 152.),
+                (1, 111.),
+                (1, 142.),
+                (1, 80.),
+                (0, 121.),
+                (0, 90.),
+                (2, 275.),
+                (2, 244.),
+                (1, 265.),
+                (1, 234.),
+                (1, 203.),
+                (1, 172.),
+            ][index];
+            button.setFrameOrigin(NSPoint::new(15., y));
+            pages[page].addSubview(&button);
             button
         })
         .collect();
-        alert.setAccessoryView(Some(&view));
+        alert.setAccessoryView(Some(&tabs));
         alert.addButtonWithTitle(&NSString::from_str(tr::save()));
         alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
         Self {
             alert,
             interval,
+            times,
             options,
         }
     }
 
     fn values(&self) -> Preferences {
         Preferences {
+            start: self.times[0].indexOfSelectedItem() as usize,
+            end: self.times[1].indexOfSelectedItem() as usize,
+            presentation: self.options[10].state() == 1,
+            ac_only: self.options[6].state() == 1,
+            night_only: self.options[7].state() == 1,
             hours: HOURS[self.interval.indexOfSelectedItem() as usize],
             automatic: self.options[0].state() == 1,
             idle_only: self.options[1].state() == 1,
@@ -145,13 +254,20 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
         return false;
     }
     dialog.values().save();
+    for (button, key) in dialog.options[11..].iter().zip([
+        ns_string!("Quiet"),
+        ns_string!("Weekly"),
+        ns_string!("HideOK"),
+    ]) {
+        NSUserDefaults::standardUserDefaults().setBool_forKey(button.state() == 1, key);
+    }
     NSUserDefaults::standardUserDefaults().setBool_forKey(
         dialog.options[5].state() != 1,
         ns_string!("DisableCatalogIcons"),
     );
     updater.configure(
-        dialog.options[6].state() == 1,
-        dialog.options[7].state() == 1,
+        dialog.options[8].state() == 1,
+        dialog.options[9].state() == 1,
     );
     let login = dialog.options[3].state() == 1;
     if !platform::set_login(login) || login != (platform::login_status() == 1) {
