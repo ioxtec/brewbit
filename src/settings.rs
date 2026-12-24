@@ -184,6 +184,10 @@ impl Dialog {
             (tr::quiet(), d.boolForKey(ns_string!("Quiet"))),
             (tr::weekly(), d.boolForKey(ns_string!("Weekly"))),
             (tr::hide_ok(), d.boolForKey(ns_string!("HideOK"))),
+            (
+                tr::monthly_clean(),
+                d.boolForKey(ns_string!("MonthlyCleanup")),
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -214,6 +218,7 @@ impl Dialog {
                 (1, 234.),
                 (1, 203.),
                 (1, 172.),
+                (1, 49.),
             ][index];
             button.setFrameOrigin(NSPoint::new(15., y));
             pages[page].addSubview(&button);
@@ -254,6 +259,7 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
         return false;
     }
     dialog.values().save();
+    crate::cleanup::configure_monthly(dialog.options[14].state() == 1);
     for (button, key) in dialog.options[11..].iter().zip([
         ns_string!("Quiet"),
         ns_string!("Weekly"),

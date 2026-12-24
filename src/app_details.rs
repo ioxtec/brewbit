@@ -187,6 +187,7 @@ pub struct Details {
     image: Retained<NSImageView>,
     empty: Retained<NSTextField>,
     action: Retained<NSButton>,
+    uninstall: Retained<NSButton>,
     home: Retained<NSButton>,
     source: Retained<NSButton>,
     repo: RefCell<Option<String>>,
@@ -232,6 +233,7 @@ impl Details {
         let title = label(108., 372., 392., "", 18., true);
         let version = label(108., 345., 392., "", 12., false);
         version.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        let uninstall = button(508., 354., 160., tr::remove_app(), sel!(uninstallApp:));
         let action = button(508., 354., 160., "", sel!(installApp:));
         let desc = label(24., 303., 638., "", 13., false);
         let image = crate::icons::view(&view, frame(24., 30., 346., 252.));
@@ -256,6 +258,7 @@ impl Details {
             image,
             empty,
             action,
+            uninstall,
             home,
             source,
             repo: Default::default(),
@@ -282,6 +285,13 @@ impl Details {
         )));
         self.home.setTag(id as isize);
         self.home.setEnabled(!app.homepage.is_empty());
+        let installed = app.status == Status::Installed
+            && app.token != "brewbit"
+            && brewbit_installer::catalog::token_ok(&app.token);
+        self.action.setHidden(installed);
+        self.uninstall.setHidden(!installed);
+        self.uninstall.setEnabled(installed && !busy);
+        self.uninstall.setTag(id as isize);
         self.action.setTag(id as isize);
         self.action.setTitle(&NSString::from_str(match app.status {
             Status::Available => tr::install_button(),

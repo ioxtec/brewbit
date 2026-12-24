@@ -1,3 +1,4 @@
+use crate::cleanup_ui::{self, Task};
 use crate::i18n as tr;
 use crate::{brew::Trigger, settings, settings::Preferences};
 use crate::{
@@ -37,7 +38,11 @@ struct Work {
     library: Result<Library, String>,
     message: String,
 }
-type Worker = JoinHandle<Work>;
+enum Outcome {
+    Standard(Work),
+    Maintenance(crate::cleanup::Result<cleanup_ui::Preview>, bool),
+}
+type Worker = JoinHandle<Outcome>;
 
 struct State {
     retries: Cell<usize>,
@@ -139,6 +144,13 @@ define_class!(
         #[unsafe(method(launchApp:))]
         fn launch_app(&self, sender: &NSButton) { self.browser().launch(sender.tag()); }
 
+        #[unsafe(method(smartClean:))]
+        fn smart_clean(&self,_sender:&AnyObject){self.maintenance(Task::Scan);}
+        #[unsafe(method(uninstallApp:))]
+        fn uninstall_app(&self,sender:&NSButton){
+            let app=self.browser().library.borrow().apps.get(sender.tag() as usize).cloned();
+            if let Some(app)=app{self.maintenance(Task::Inspect(app));}
+        }
         #[unsafe(method(installApp:))]
         fn install(&self, sender:&NSButton) {
             if let Some(app)=self.browser().select(sender.tag(),self.mtm()){
@@ -287,6 +299,67 @@ impl Controller {
         self.library_job(None);
     }
 
+    fn maintenance(&self, task: Task) {
+        let state = self.ivars();
+        if state.worker.borrow().is_some() || state.updater.restarting() {
+            return;
+        }
+        state.panel.close();
+        let refresh = matches!(task, Task::Remove(_) | Task::Clean(_));
+        let title = if refresh {
+            tr::cleaning()
+        } else {
+            tr::scanning_clean()
+        };
+        self.browser().update(true, title);
+        state.dashboard.borrow_mut().begin(title, false);
+        state.worker.replace(Some(thread::spawn(move || {
+            Outcome::Maintenance(task.run(), refresh)
+        })));
+        self.draw();
+        self.schedule(Duration::from_millis(200));
+    }
+
+    fn finish_maintenance(
+        &self,
+        result: crate::cleanup::Result<cleanup_ui::Preview>,
+        refresh: bool,
+    ) {
+        let state = self.ivars();
+        if let Some(task) = cleanup_ui::present(self.mtm(), result) {
+            self.maintenance(task);
+            return;
+        }
+        self.browser().update(false, "");
+        if let Some(previous) = state.previous.borrow().as_ref() {
+            state
+                .dashboard
+                .borrow_mut()
+                .finish(previous, &state.last_time.borrow());
+        } else {
+            state.dashboard.borrow_mut().busy = false;
+        }
+        self.draw();
+        if state.updater.restart_requested() {
+            state.updater.resume(false, false);
+            return;
+        }
+        if refresh {
+            self.start(Trigger::Verify);
+        } else {
+            let delay = state
+                .next
+                .get()
+                .duration_since(SystemTime::now())
+                .unwrap_or(Duration::from_secs(1));
+            self.schedule(if state.defer_deadline.get().is_some() {
+                delay.min(CONDITION_RETRY)
+            } else {
+                delay
+            });
+        }
+    }
+
     fn library_job(&self, app: Option<App>) {
         let state = self.ivars();
         if state.updater.restarting() || state.worker.borrow().is_some() {
@@ -307,12 +380,12 @@ impl Controller {
             let message = app
                 .map(|a| catalog::install(&a).unwrap_or_else(|e| e))
                 .unwrap_or_default();
-            Work {
+            Outcome::Standard(Work {
                 retryable: false,
                 check: None,
                 library: catalog::load(),
                 message,
-            }
+            })
         })));
         self.schedule(Duration::from_millis(400));
     }
@@ -323,7 +396,9 @@ impl Controller {
             return;
         }
         let prefs = Preferences::load();
-        state.preview.set(trigger == Trigger::Preview);
+        state
+            .preview
+            .set(matches!(trigger, Trigger::Preview | Trigger::Verify));
         let (tx, rx) = mpsc::channel();
         state.events.replace(Some(rx));
         state.dashboard.borrow_mut().begin(tr::checking(), true);
@@ -331,19 +406,28 @@ impl Controller {
         self.draw();
         state.worker.replace(Some(thread::spawn(move || {
             let mut retryable = false;
-            Work {
-                check: Some(brew::check(
-                    trigger,
-                    prefs,
-                    |event| {
-                        let _ = tx.send(event);
-                    },
-                    &mut retryable,
-                )),
+            let check = brew::check(
+                trigger,
+                prefs,
+                |event| {
+                    let _ = tx.send(event);
+                },
+                &mut retryable,
+            );
+            let mut message = String::new();
+            if trigger == Trigger::Scheduled
+                && check.as_ref().is_ok_and(|s| !s.failed && !s.needs_admin)
+                && !prefs.paused()
+                && let Err(e) = crate::cleanup::monthly()
+            {
+                message = e;
+            }
+            Outcome::Standard(Work {
+                check: Some(check),
                 retryable,
                 library: catalog::load(),
-                message: String::new(),
-            }
+                message,
+            })
         })));
         self.schedule(Duration::from_millis(250));
     }
@@ -456,17 +540,18 @@ impl Controller {
             }
             Some(true) => {}
         }
-        let result = state
-            .worker
-            .take()
-            .unwrap()
-            .join()
-            .unwrap_or_else(|_| Work {
+        let result = match state.worker.take().unwrap().join() {
+            Ok(Outcome::Standard(result)) => result,
+            Ok(Outcome::Maintenance(result, refresh)) => {
+                return self.finish_maintenance(result, refresh);
+            }
+            Err(_) => Work {
                 retryable: false,
                 check: Some(Err(tr::worker_error().into())),
                 library: Err(tr::catalog_error().into()),
                 message: String::new(),
-            });
+            },
+        };
         state.events.take();
         let browser = self.browser();
         if let Some(Ok(summary)) = &result.check {
@@ -602,6 +687,7 @@ impl Controller {
             menu.addItem(&item);
         };
         add(tr::search_apps(), Some(sel!(browseApps:)), true);
+        add("Smart Clean…", Some(sel!(smartClean:)), !busy);
         let suggestions = self.browser().library.borrow().suggestions;
         add(&tr::adopt_menu(suggestions), Some(sel!(suggestions:)), true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));

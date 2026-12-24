@@ -1230,3 +1230,131 @@ message!(
     "Rangliste nicht verfügbar. Erneut auf Beliebt klicken.",
     "Clasificación no disponible. Pulsa Populares para reintentar."
 );
+message!(
+    monthly_clean,
+    "Every 30 days, delete cached downloads older than 120 days",
+    "Co 30 dni usuwaj pobrania Homebrew starsze niż 120 dni",
+    "Alle 30 Tage Downloads über 120 Tage löschen",
+    "Cada 30 días borrar descargas de más de 120 días"
+);
+message!(
+    clean_hint,
+    "Choose a group to review before removal. Sizes are estimates.",
+    "Wybierz grupę do potwierdzenia. Rozmiary są szacunkowe.",
+    "Gruppe vor dem Löschen prüfen. Größen sind Schätzungen.",
+    "Revisa un grupo antes de borrar. Tamaños estimados."
+);
+message!(
+    brew_clean,
+    "Old versions and cache",
+    "Stare wersje i pamięć podręczna",
+    "Alte Versionen und Cache",
+    "Versiones antiguas y caché"
+);
+message!(
+    unused_deps,
+    "Unused dependencies",
+    "Zbędne zależności",
+    "Unbenutzte Abhängigkeiten",
+    "Dependencias sin usar"
+);
+message!(
+    stale_files,
+    "Old downloads and partial files",
+    "Stare pobrania i pliki tymczasowe",
+    "Alte und unvollständige Downloads",
+    "Descargas antiguas y parciales"
+);
+message!(
+    empty_cleanup,
+    "Nothing to remove",
+    "Brak plików do usunięcia",
+    "Nichts zu löschen",
+    "Nada que eliminar"
+);
+message!(remove_confirm, "Remove", "Usuń", "Löschen", "Eliminar");
+message!(
+    clean_confirm,
+    "Homebrew cleanup is permanent. Other software may use dependencies.",
+    "Usuwanie jest trwałe. Inne programy mogą korzystać z zależności.",
+    "Endgültiges Löschen. Andere Programme können Abhängigkeiten verwenden.",
+    "Borrado permanente. Otras apps pueden usar las dependencias."
+);
+message!(
+    clean_changed,
+    "The list changed. Scan again.",
+    "Lista się zmieniła. Powtórz skanowanie.",
+    "Liste geändert. Erneut prüfen.",
+    "Lista modificada. Repite el análisis."
+);
+message!(
+    remove_app,
+    "Uninstall…",
+    "Odinstaluj…",
+    "Deinstallieren…",
+    "Desinstalar…"
+);
+message!(
+    remove_hint,
+    "Homebrew will uninstall this cask. Only selected extras go to Trash. Documents and shared folders are excluded.",
+    "Homebrew odinstaluje pakiet. Tylko zaznaczone pliki dodatkowe trafią do Kosza. Dokumenty i foldery współdzielone pomijamy.",
+    "Homebrew entfernt das Cask. Nur ausgewählte Extras kommen in den Papierkorb. Dokumente und gemeinsame Ordner sind ausgeschlossen.",
+    "Homebrew desinstalará el cask. Solo los extras marcados irán a la papelera. Se excluyen documentos y carpetas compartidas."
+);
+message!(
+    remove_done,
+    "Uninstalled",
+    "Odinstalowano",
+    "Deinstalliert",
+    "Desinstalado"
+);
+message!(
+    extra_failed,
+    "App uninstalled. Some selected items could not be moved to Trash.",
+    "Odinstalowano aplikację. Nie wszystkie zaznaczone pliki trafiły do Kosza.",
+    "App entfernt. Einige Dateien konnten nicht in den Papierkorb verschoben werden.",
+    "App desinstalada. No se pudieron mover todos los archivos a la papelera."
+);
+message!(
+    no_extras,
+    "No matching private caches or logs.",
+    "Brak pasujących prywatnych pamięci podręcznych i dzienników.",
+    "Keine passenden privaten Caches oder Protokolle.",
+    "No se encontraron cachés ni registros privados."
+);
+message!(
+    scanning_clean,
+    "Analyzing space…",
+    "Analizuję miejsce na dysku…",
+    "Speicher wird geprüft…",
+    "Analizando espacio…"
+);
+message!(
+    clean_done,
+    "Cleanup complete",
+    "Sprzątanie zakończone",
+    "Bereinigung abgeschlossen",
+    "Limpieza completada"
+);
+message!(
+    app_info_clean,
+    "Review files…",
+    "Pokaż szczegóły…",
+    "Details anzeigen…",
+    "Ver detalles…"
+);
+message!(
+    cleaning,
+    "Cleaning…",
+    "Sprzątanie…",
+    "Bereinigung…",
+    "Limpiando…"
+);
+
+message!(
+    permanent_clean,
+    "Removal is permanent. Review the list before continuing.",
+    "Usuwanie jest trwałe. Sprawdź listę przed zatwierdzeniem.",
+    "Das Löschen ist dauerhaft. Bitte prüfe die Liste.",
+    "La eliminación es permanente. Revisa la lista antes de continuar."
+);

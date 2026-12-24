@@ -16,9 +16,9 @@
 - [x] Add detail views with installation and, when available, a screenshot, repository, license, package architecture and release history.
 
 ## 0.5.0 — Cleanup
-- [ ] Preview space from stale versions, downloads, unused dependencies and temporary files.
-- [ ] Offer monthly cleanup of safe caches.
-- [ ] Preview related files before uninstalling. Protect shared data and documents.
+- [x] Preview space from stale versions, downloads, unused dependencies and temporary files.
+- [x] Offer monthly cleanup of safe caches.
+- [x] Preview matching private caches and logs before uninstalling a Homebrew cask. Protect shared data and documents.
 
 ## 0.6.0 — Migration
 - [ ] Export a Brewfile to iCloud Drive and restore selected packages on another Mac.

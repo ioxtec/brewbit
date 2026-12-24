@@ -83,6 +83,7 @@ pub struct Browser {
     visible: Cell<(usize, usize)>,
     resizing: Cell<bool>,
     refresh: Retained<NSButton>,
+    clean: Retained<NSButton>,
     pub library: RefCell<Library>,
     busy: Cell<bool>,
 }
@@ -184,7 +185,7 @@ impl Browser {
                 btn
             })
             .collect();
-        let heading = label(&view, frame(24., 543., 510., 32.), true, 21.);
+        let heading = label(&view, frame(24., 543., 380., 32.), true, 21.);
         let search =
             NSSearchField::initWithFrame(NSSearchField::alloc(mtm), frame(24., 502., 638., 29.));
         search.setPlaceholderString(Some(&NSString::from_str(tr::search_hint())));
@@ -195,6 +196,12 @@ impl Browser {
         }
 
         view.addSubview(&search);
+        let clean = button(
+            &view,
+            "Smart Clean…",
+            frame(413., 544., 136., 30.),
+            sel!(smartClean:),
+        );
         let refresh = button(
             &view,
             tr::refresh(),
@@ -298,6 +305,7 @@ impl Browser {
             scroll,
             document,
             refresh,
+            clean,
             results: Default::default(),
             visible: Cell::new((0, 0)),
             resizing: Cell::new(false),
@@ -486,6 +494,7 @@ impl Browser {
         let height = ids.len().max(VISIBLE) as f64 * ROW_HEIGHT;
         self.results.replace(ids);
         self.refresh.setEnabled(!self.busy.get());
+        self.clean.setEnabled(!self.busy.get());
         // AppKit posts bounds notifications synchronously during document resizing.
         self.resizing.set(true);
         self.document.setFrameSize(NSSize::new(668., height));

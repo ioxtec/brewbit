@@ -58,7 +58,7 @@ pub fn toggle(rule: Rule) {
     }
 }
 
-fn normalized(name: &str) -> String {
+pub(crate) fn normalized(name: &str) -> String {
     name.trim_end_matches(".app")
         .chars()
         .filter(|c| c.is_alphanumeric())

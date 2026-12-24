@@ -76,6 +76,33 @@ from explicit requirements or download naming, not a complete list of all
 architectures offered by the publisher. Online metadata is for display only.
 Install and adoption still require confirmation and use Homebrew.
 
+## Smart Clean and uninstalling in 0.5.0
+
+Open **Smart Clean** from More or the catalog. Review one group at a time.
+Estimates can overlap. Homebrew supplies the cleanup preview and determines
+which versions, caches, links, staging files and empty directories to prune.
+Brewbit disables automatic dependency removal for that operation.
+Unused dependencies have a separate autoremove preview. Programs installed
+outside Homebrew may still depend on them. Brewbit repeats the dry run and
+stops if it changes. Confirmed cleanup is permanent.
+
+The downloads group covers regular, single-link Homebrew cache files in
+~/Library/Caches/Homebrew/downloads. Completed downloads must be older than
+120 days by modification time. Partial downloads ending in .incomplete must
+be older than seven days and are eligible for manual cleanup only.
+Settings → Notifications includes an optional 30-day cleanup of completed
+downloads only. The first run waits 30 days, then uses a successful scheduled
+check outside presentation pauses. This is disabled by default.
+
+Open the info button for an installed cask and choose **Uninstall**.
+Quit the app first. Brewbit checks the installed version again, then uses
+Homebrew's standard cask uninstall without force or zap. Vendor uninstall
+steps may require administrator authorization. Brewbit never enters passwords.
+Optional cleanup targets only exact bundle ID folders in ~/Library/Caches
+and ~/Library/Logs when macOS reports a single matching app. Both are off
+by default. Selected folders go to Trash after successful removal.
+Brewbit leaves documents, preferences, containers and shared data alone.
+
 ## Build from source
 
 Install stable Rust (edition 2024) and Apple command line tools.

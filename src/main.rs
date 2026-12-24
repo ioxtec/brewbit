@@ -3,6 +3,8 @@ mod app_details;
 mod brew;
 mod browser;
 mod catalog;
+mod cleanup;
+mod cleanup_ui;
 mod discovery;
 mod i18n;
 mod icons;
@@ -14,6 +16,7 @@ mod policy;
 mod progress;
 mod settings;
 mod tool_icons;
+mod uninstall;
 mod updater;
 
 fn main() {

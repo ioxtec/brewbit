@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Preview Homebrew cleanup, unused dependencies and old downloads in Smart Clean. Review one group at a time before permanent removal.
+- Optionally clean completed Homebrew downloads older than 120 days every 30 days.
+- Uninstall a Homebrew cask from its details. Move selected private logs and caches to Trash only after a successful uninstall.
+
 ## 0.4.0
 
 - Browse apps by category, 30-day Homebrew popularity, new arrivals, installed apps, pending updates and adoption candidates.
