@@ -1103,3 +1103,130 @@ message!(
     "Updates diese Woche: {}",
     "Actualizaciones semanales: {}"
 );
+message!(discover, "Discover", "Odkrywaj", "Entdecken", "Descubrir");
+message!(popular, "Popular", "Popularne", "Beliebt", "Populares");
+message!(
+    recent_apps,
+    "New arrivals",
+    "Nowości",
+    "Neuheiten",
+    "Novedades"
+);
+message!(
+    pending_apps,
+    "Updates",
+    "Aktualizacje",
+    "Updates",
+    "Actualizaciones"
+);
+message!(
+    categories,
+    "Categories",
+    "Kategorie",
+    "Kategorien",
+    "Categorías"
+);
+message!(
+    development,
+    "Development",
+    "Programowanie",
+    "Entwicklung",
+    "Desarrollo"
+);
+message!(design, "Design", "Grafika", "Design", "Diseño");
+message!(media, "Media", "Multimedia", "Medien", "Multimedia");
+message!(network, "Internet", "Internet", "Internet", "Internet");
+message!(
+    productivity,
+    "Productivity",
+    "Produktywność",
+    "Produktivität",
+    "Productividad"
+);
+message!(
+    utilities,
+    "Utilities",
+    "Narzędzia",
+    "Werkzeuge",
+    "Utilidades"
+);
+message!(other_apps, "Other", "Pozostałe", "Sonstige", "Otras");
+message!(
+    popular_hint,
+    "Top 100 by Homebrew installs over 30 days.",
+    "100 najczęściej instalowanych aplikacji Homebrew z ostatnich 30 dni.",
+    "Top 100 der Homebrew-Installationen in 30 Tagen.",
+    "Las 100 apps más instaladas en Homebrew en 30 días."
+);
+message!(
+    recent_hint,
+    "Added in the past 30 days since your first catalog scan.",
+    "Dodane w ostatnich 30 dniach od pierwszego skanu na tym Macu.",
+    "Neu seit dem ersten Scan, maximal 30 Tage.",
+    "Nuevas desde el primer análisis, hasta 30 días."
+);
+message!(
+    catalog_update_hint,
+    "Casks from the last successful update check. Manage them in the menu bar.",
+    "Aplikacje z ostatniego sprawdzenia. Aktualizacjami zarządzasz w pasku menu.",
+    "Apps der letzten Prüfung. Updates über die Menüleiste verwalten.",
+    "Apps de la última comprobación. Gestiona las actualizaciones en la barra de menús."
+);
+message!(
+    app_info,
+    "App details",
+    "Szczegóły aplikacji",
+    "App-Details",
+    "Detalles de la app"
+);
+message!(
+    source_repo,
+    "Repository",
+    "Repozytorium",
+    "Repository",
+    "Repositorio"
+);
+message!(license_name, "License", "Licencja", "Lizenz", "Licencia");
+message!(
+    arch_name,
+    "Package architecture",
+    "Architektura pakietu",
+    "Paketarchitektur",
+    "Arquitectura del paquete"
+);
+message!(
+    release_history,
+    "Releases",
+    "Historia wydań",
+    "Versionen",
+    "Versiones"
+);
+message!(
+    missing_info,
+    "No data",
+    "Brak danych",
+    "Keine Daten",
+    "Sin datos"
+);
+message!(
+    no_preview,
+    "No screenshot available",
+    "Brak zrzutu ekranu",
+    "Kein Bildschirmfoto verfügbar",
+    "Sin captura de pantalla"
+);
+message!(
+    fetching_info,
+    "Loading…",
+    "Wczytywanie…",
+    "Laden…",
+    "Cargando…"
+);
+message!(go_back, "Back", "Wróć", "Zurück", "Volver");
+message!(
+    rank_error,
+    "Ranking unavailable. Select Popular to retry.",
+    "Ranking niedostępny. Kliknij Popularne, aby ponowić.",
+    "Rangliste nicht verfügbar. Erneut auf Beliebt klicken.",
+    "Clasificación no disponible. Pulsa Populares para reintentar."
+);

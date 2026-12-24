@@ -115,6 +115,14 @@ define_class!(
         #[unsafe(method(loadIcons:))]
         fn load_icons(&self, _timer: &NSTimer) { self.browser().load_icons(); }
 
+        #[unsafe(method(changeSection:))]
+        fn change_section(&self,sender:&NSButton){self.browser().section(sender.tag());}
+        #[unsafe(method(showDetails:))]
+        fn show_details(&self,sender:&NSButton){self.browser().show_details(sender.tag() as usize);}
+        #[unsafe(method(backToList:))]
+        fn back_to_list(&self,_sender:&AnyObject){self.browser().back();}
+        #[unsafe(method(openRepo:))]
+        fn open_repo(&self,_sender:&AnyObject){self.browser().details.open_repo();}
         #[unsafe(method(filterApps:))]
         fn filter(&self, _sender:&AnyObject) { self.browser().filter(); }
 
@@ -139,7 +147,7 @@ define_class!(
         }
 
         #[unsafe(method(refreshApps:))]
-        fn refresh(&self, _sender:&AnyObject) { self.library_job(None); }
+        fn refresh(&self, _sender:&AnyObject) { self.browser().refresh_ranking();self.library_job(None); }
 
         #[unsafe(method(installLog:))]
         fn install_log(&self, _sender:&AnyObject) {
@@ -461,6 +469,16 @@ impl Controller {
             });
         state.events.take();
         let browser = self.browser();
+        if let Some(Ok(summary)) = &result.check {
+            browser.updates.replace(
+                summary
+                    .remaining
+                    .iter()
+                    .filter(|p| p.is_app())
+                    .map(|p| (p.name.clone(), p.versions()))
+                    .collect(),
+            );
+        }
         match result.library {
             Ok(data) => {
                 browser.library.replace(data);

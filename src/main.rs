@@ -1,7 +1,9 @@
 mod alerts;
+mod app_details;
 mod brew;
 mod browser;
 mod catalog;
+mod discovery;
 mod i18n;
 mod icons;
 mod managed;

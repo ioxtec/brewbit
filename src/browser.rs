@@ -7,10 +7,10 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSAccessibility, NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBackingStoreType,
-    NSButton, NSColor, NSFont, NSImageView, NSScrollView, NSSearchField, NSSegmentedControl,
-    NSTextField, NSView, NSViewBoundsDidChangeNotification, NSWindow, NSWindowStyleMask,
-    NSWorkspace,
+    NSAccessibility, NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBackingStoreType, NSBox,
+    NSBoxType, NSButton, NSColor, NSFont, NSImageView, NSScrollView, NSSearchField,
+    NSTextAlignment, NSTextField, NSView, NSViewBoundsDidChangeNotification, NSWindow,
+    NSWindowStyleMask, NSWorkspace,
 };
 use objc2_foundation::{
     MainThreadMarker, NSNotificationCenter, NSPoint, NSRect, NSSize, NSString, NSTimer, NSURL,
@@ -55,6 +55,7 @@ struct Row {
     name: Retained<NSTextField>,
     desc: Retained<NSTextField>,
     info: Retained<NSTextField>,
+    details: Retained<NSButton>,
     home: Retained<NSButton>,
     launch: Retained<NSButton>,
     action: Retained<NSButton>,
@@ -64,7 +65,14 @@ pub struct Browser {
     icons: RefCell<crate::icons::CatalogIcons>,
     icon_timer: RefCell<Option<Retained<NSTimer>>>,
     window: Retained<NSWindow>,
-    tabs: Retained<NSSegmentedControl>,
+    section: Cell<usize>,
+    sidebar: Vec<Retained<NSButton>>,
+    marker: Retained<NSBox>,
+    heading: Retained<NSTextField>,
+    ranks: RefCell<crate::discovery::Ranks>,
+    ranking: RefCell<Option<std::thread::JoinHandle<Option<crate::discovery::Ranks>>>>,
+    pub updates: RefCell<std::collections::HashMap<String, String>>,
+    pub details: crate::app_details::Details,
     search: Retained<NSSearchField>,
     message: Retained<NSTextField>,
     counter: Retained<NSTextField>,
@@ -79,7 +87,7 @@ pub struct Browser {
     busy: Cell<bool>,
 }
 
-fn frame(x: f64, y: f64, w: f64, h: f64) -> NSRect {
+pub(super) fn frame(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
 
@@ -89,7 +97,7 @@ impl Browser {
         let window = unsafe {
             NSWindow::initWithContentRect_styleMask_backing_defer(
                 NSWindow::alloc(mtm),
-                frame(0., 0., 686., 590.),
+                frame(0., 0., 890., 590.),
                 NSWindowStyleMask::Titled
                     | NSWindowStyleMask::Closable
                     | NSWindowStyleMask::Miniaturizable,
@@ -131,30 +139,61 @@ impl Browser {
             parent.addSubview(&btn);
             btn
         };
-        let tabs = NSSegmentedControl::initWithFrame(
-            NSSegmentedControl::alloc(mtm),
-            frame(20., 544., 500., 30.),
-        );
-        tabs.setSegmentCount(3);
-        for (i, text) in [tr::catalog(), tr::installed(), tr::suggestions()]
-            .iter()
-            .enumerate()
-        {
-            tabs.setLabel_forSegment(&NSString::from_str(text), i as isize);
-            tabs.setWidth_forSegment(153., i as isize);
+        let side = NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 204., 590.));
+        view.addSubview(&side);
+        let body = NSView::initWithFrame(NSView::alloc(mtm), frame(204., 0., 686., 590.));
+        view.addSubview(&body);
+        let view = body;
+        let marker = NSBox::initWithFrame(NSBox::alloc(mtm), frame(10., 0., 184., 32.));
+        marker.setBoxType(NSBoxType::Custom);
+        marker.setBorderWidth(0.);
+        marker.setCornerRadius(8.);
+        marker.setFillColor(&NSColor::controlAccentColor().colorWithAlphaComponent(0.16));
+        side.addSubview(&marker);
+        for (text, y) in [(tr::catalog(), 548.), (tr::categories(), 291.)] {
+            let field = label(&side, frame(19., y, 165., 20.), true, 12.);
+            field.setStringValue(&NSString::from_str(text));
+            field.setTextColor(Some(&NSColor::secondaryLabelColor()));
         }
-        tabs.setSelectedSegment(0);
+        let sidebar = crate::discovery::sections()
+            .into_iter()
+            .enumerate()
+            .map(|(i, (text, symbol))| {
+                let y = if i < 6 {
+                    510. - i as f64 * 36.
+                } else {
+                    253. - (i - 6) as f64 * 36.
+                };
+                let btn = button(
+                    &side,
+                    &format!("  {text}"),
+                    frame(18., y, 174., 32.),
+                    sel!(changeSection:),
+                );
+                btn.setBordered(false);
+                btn.setAlignment(NSTextAlignment::Left);
+                btn.setTag(i as isize);
+                btn.setImage(
+                    objc2_app_kit::NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                        &NSString::from_str(symbol),
+                        None,
+                    )
+                    .as_deref(),
+                );
+                btn.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeft);
+                btn
+            })
+            .collect();
+        let heading = label(&view, frame(24., 543., 510., 32.), true, 21.);
         let search =
             NSSearchField::initWithFrame(NSSearchField::alloc(mtm), frame(24., 502., 638., 29.));
         search.setPlaceholderString(Some(&NSString::from_str(tr::search_hint())));
         search.setSendsSearchStringImmediately(true);
         unsafe {
-            tabs.setTarget(Some(target));
-            tabs.setAction(Some(sel!(filterApps:)));
             search.setTarget(Some(target));
             search.setAction(Some(sel!(filterApps:)));
         }
-        view.addSubview(&tabs);
+
         view.addSubview(&search);
         let refresh = button(
             &view,
@@ -192,10 +231,18 @@ impl Browser {
             container.setHidden(true);
             document.addSubview(&container);
             let image = crate::icons::view(&container, frame(21., 11., 48., 48.));
-            let name = label(&container, frame(78., 42., 378., 21.), true, 14.);
-            let desc = label(&container, frame(78., 23., 378., 18.), false, 12.);
-            let info = label(&container, frame(78., 6., 378., 17.), false, 11.);
+            let name = label(&container, frame(78., 42., 344., 21.), true, 14.);
+            let desc = label(&container, frame(78., 23., 344., 18.), false, 12.);
+            let info = label(&container, frame(78., 6., 344., 17.), false, 11.);
             info.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            let details = crate::icons::icon_button(
+                &container,
+                target,
+                frame(427., 20., 30., 30.),
+                "info.circle",
+                tr::app_info(),
+                sel!(showDetails:),
+            );
             let home = crate::icons::icon_button(
                 &container,
                 target,
@@ -224,6 +271,7 @@ impl Browser {
                 name,
                 desc,
                 info,
+                details,
                 home,
                 launch,
                 action,
@@ -235,7 +283,14 @@ impl Browser {
             icons: Default::default(),
             icon_timer: Default::default(),
             window,
-            tabs,
+            section: Cell::new(0),
+            marker,
+            sidebar,
+            heading,
+            ranks: Default::default(),
+            ranking: Default::default(),
+            updates: Default::default(),
+            details: crate::app_details::Details::new(&view, target),
             search,
             rows,
             message,
@@ -252,8 +307,7 @@ impl Browser {
     }
 
     pub fn show(&self, suggestions: bool, mtm: MainThreadMarker) {
-        self.tabs
-            .setSelectedSegment(if suggestions { 2 } else { 0 });
+        self.section.set(if suggestions { 5 } else { 0 });
         self.search.setStringValue(ns_string!(""));
         NSApplication::sharedApplication(mtm).activate();
         self.window.makeKeyAndOrderFront(None);
@@ -261,7 +315,43 @@ impl Browser {
         self.filter();
     }
 
+    pub fn refresh_ranking(&self) {
+        if self.section.get() == 1 && self.ranking.borrow().is_none() {
+            self.ranking
+                .replace(Some(std::thread::spawn(crate::discovery::popular)));
+        }
+    }
+    pub fn section(&self, tag: isize) {
+        if tag < 0 || tag as usize >= self.sidebar.len() {
+            return;
+        }
+        self.section.set(tag as usize);
+        self.search.setStringValue(ns_string!(""));
+        if self.ranks.borrow().is_empty() {
+            self.refresh_ranking();
+        }
+        self.filter();
+    }
+    pub fn show_details(&self, id: usize) {
+        let lib = self.library.borrow();
+        let Some(app) = lib.apps.get(id) else { return };
+        self.heading
+            .setStringValue(&NSString::from_str(tr::app_info()));
+        self.scroll.setHidden(true);
+        self.counter.setHidden(true);
+        self.details.show(app, id, self.busy.get());
+        self.draw_icons(false);
+    }
+    pub fn back(&self) {
+        self.heading.setStringValue(&NSString::from_str(
+            crate::discovery::sections()[self.section.get()].0,
+        ));
+        self.details.hide();
+        self.scroll.setHidden(false);
+        self.counter.setHidden(false);
+    }
     pub fn filter(&self) {
+        self.back();
         if !self.busy.get() {
             self.hint();
         }
@@ -330,9 +420,14 @@ impl Browser {
     }
 
     fn hint(&self) {
-        let s = match self.tabs.selectedSegment() {
-            1 => tr::installed_hint(),
-            2 => tr::suggestions_hint(),
+        let s = match self.section.get() {
+            1 if self.ranking.borrow().is_some() => tr::fetching_info(),
+            1 if self.ranks.borrow().is_empty() => tr::rank_error(),
+            1 => tr::popular_hint(),
+            2 => tr::recent_hint(),
+            4 => tr::catalog_update_hint(),
+            3 => tr::installed_hint(),
+            5 => tr::suggestions_hint(),
             _ => tr::catalog_hint(),
         };
         self.message.setStringValue(&NSString::from_str(s));
@@ -340,6 +435,7 @@ impl Browser {
     }
 
     pub fn update(&self, busy: bool, message: &str) {
+        self.back();
         self.busy.set(busy);
         if message.is_empty() {
             self.hint();
@@ -352,18 +448,40 @@ impl Browser {
 
     fn draw(&self, reset: bool) {
         let lib = self.library.borrow();
-        self.tabs
-            .setLabel_forSegment(&NSString::from_str(&tr::installed_count(lib.installed)), 1);
-        self.tabs.setLabel_forSegment(
-            &NSString::from_str(&tr::suggestions_count(lib.suggestions)),
-            2,
-        );
-        let filter = match self.tabs.selectedSegment() {
-            1 => Some(Status::Installed),
-            2 => Some(Status::Adopt),
+        let section = self.section.get();
+        let sections = crate::discovery::sections();
+        for (i, button) in self.sidebar.iter().enumerate() {
+            let title = match i {
+                3 => tr::installed_count(lib.installed),
+                5 => tr::suggestions_count(lib.suggestions),
+                4 => format!("{} ({})", tr::pending_apps(), self.updates.borrow().len()),
+                _ => sections[i].0.into(),
+            };
+            button.setTitle(&NSString::from_str(&format!("  {title}")));
+            button.setFont(Some(&*if i == section {
+                NSFont::boldSystemFontOfSize(13.)
+            } else {
+                NSFont::systemFontOfSize(13.)
+            }));
+        }
+        self.marker
+            .setFrameOrigin(NSPoint::new(10., self.sidebar[section].frame().origin.y));
+        self.heading
+            .setStringValue(&NSString::from_str(sections[section].0));
+        let filter = match section {
+            3 => Some(Status::Installed),
+            5 => Some(Status::Adopt),
             _ => None,
         };
-        let ids = lib.results(&self.search.stringValue().to_string(), filter);
+        let mut ids = lib.results(&self.search.stringValue().to_string(), filter);
+        crate::discovery::narrow(
+            &mut ids,
+            &lib.apps,
+            section,
+            &self.ranks.borrow(),
+            &lib.recent,
+            &self.updates.borrow(),
+        );
         let top = if reset { 0. } else { self.top() };
         let height = ids.len().max(VISIBLE) as f64 * ROW_HEIGHT;
         self.results.replace(ids);
@@ -423,6 +541,13 @@ impl Browser {
                 app.token, app.version, app.homepage
             )));
             row.info.setToolTip(Some(&row.info.stringValue()));
+            row.details.setTag(id as isize);
+            if self.section.get() == 4
+                && let Some(version) = self.updates.borrow().get(&app.token)
+            {
+                row.info.setStringValue(&NSString::from_str(version));
+                row.info.setToolTip(Some(&row.info.stringValue()));
+            }
             let site = homepage(&app.homepage);
             row.home.setHidden(site.is_none());
             row.home.setTag(id as isize);
@@ -463,6 +588,23 @@ impl Browser {
     }
 
     pub fn load_icons(&self) {
+        if self
+            .ranking
+            .borrow()
+            .as_ref()
+            .is_some_and(|job| job.is_finished())
+        {
+            let job = self.ranking.take().unwrap();
+            self.ranks
+                .replace(job.join().ok().flatten().unwrap_or_default());
+            if self.section.get() == 1 {
+                if !self.busy.get() {
+                    self.hint();
+                }
+                self.draw(true);
+            }
+        }
+        self.details.poll();
         self.draw_icons(true);
     }
 
@@ -477,7 +619,12 @@ impl Browser {
         }
         let lib = self.library.borrow();
         let online = crate::icons::enabled();
-        let mut waiting = false;
+        let mut waiting = self.ranking.borrow().is_some() || self.details.pending();
+        if let Some((id, icon)) = self.details.selected_icon()
+            && let Some(app) = lib.apps.get(id)
+        {
+            waiting |= icons.display(icon, app, online, fetch);
+        }
         for row in &self.rows {
             if !row.container.isHidden()
                 && let Some(app) = lib.apps.get(row.action.tag() as usize)

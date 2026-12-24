@@ -28,6 +28,7 @@ pub struct Metadata {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Entry {
+    pub depends_on_args: Value,
     pub names: Vec<String>,
     pub desc: Option<String>,
     pub homepage: Option<String>,

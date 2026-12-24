@@ -55,6 +55,9 @@ pub enum Status {
 #[derive(Clone)]
 pub struct App {
     pub token: String,
+    pub repo: Option<String>,
+    pub architecture: &'static str,
+    pub category: usize,
     pub name: String,
     pub version: String,
     pub desc: String,
@@ -67,6 +70,7 @@ pub struct App {
 #[derive(Default)]
 pub struct Library {
     pub apps: Vec<App>,
+    pub recent: crate::discovery::Recent,
     pub suggestions: usize,
     pub installed: usize,
 }
@@ -109,7 +113,9 @@ pub fn load() -> Result<Library, String> {
         PathBuf::from("/Applications"),
         PathBuf::from(env::var_os("HOME").unwrap_or_default()).join("Applications"),
     ];
-    Ok(build(signed.index, installed, &roots))
+    let mut lib = build(signed.index, installed, &roots);
+    lib.recent = crate::discovery::record(&lib);
+    Ok(lib)
 }
 
 fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Library {
@@ -169,7 +175,16 @@ fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Lib
             Status::Available
         };
         let search = format!("{} {}", token, c.names.join(" ")).to_lowercase();
+        let url = c
+            .url_args
+            .first()
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         lib.apps.push(App {
+            repo: crate::discovery::repo(url)
+                .or_else(|| c.homepage.as_deref().and_then(crate::discovery::repo)),
+            architecture: crate::discovery::arch(&c.depends_on_args, url),
+            category: crate::discovery::category(c.desc.as_deref().unwrap_or_default()),
             token,
             name,
             version: c.version,
@@ -182,6 +197,9 @@ fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Lib
     }
     for token in installed {
         lib.apps.push(App {
+            repo: None,
+            architecture: tr::missing_info(),
+            category: 12,
             search: token.to_lowercase(),
             name: token.clone(),
             token,
@@ -310,6 +328,26 @@ mod tests {
         (dir, index)
     }
 
+    #[test]
+    fn catalog_sections_intersect_with_the_current_search() {
+        let (_dir, index) = fixture();
+        let lib = build(index, HashSet::new(), &[]);
+        let ranks = HashMap::from([("sample".into(), 200), ("sample@beta".into(), 5)]);
+        let updates = HashMap::from([("sample@beta".into(), "1 → 2".into())]);
+        let recent = HashMap::from([("sample".into(), 30)]);
+        let section = |number, query: &str| {
+            let mut ids = lib.results(query, None);
+            crate::discovery::narrow(&mut ids, &lib.apps, number, &ranks, &recent, &updates);
+            ids.into_iter()
+                .map(|i| lib.apps[i].token.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(section(1, ""), ["sample@beta", "sample"]);
+        assert_eq!(section(2, ""), ["sample"]);
+        assert!(section(2, "beta").is_empty());
+        assert_eq!(section(4, ""), ["sample@beta"]);
+        assert_eq!(section(12, "beta"), ["sample@beta"]);
+    }
     #[test]
     fn suggests_only_stable_unmanaged_copy() {
         let (dir, index) = fixture();

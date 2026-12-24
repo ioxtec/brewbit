@@ -60,6 +60,22 @@ Self-updates do not install or replace the optional system service.
   installer responds. The next check is an estimate based on Sparkle's last
   check and interval. Download status is reported in stages.
 
+## App catalog in 0.4.0
+
+Search within a section. Categories are estimates based on Homebrew descriptions.
+Popular downloads aggregate 30-day cask rankings from formulae.brew.sh when
+opened or refreshed. The first 100 matches in the local catalog are shown.
+New arrivals are tracked locally for 30 days after the initial baseline in
+~/Library/Application Support/Brewbit/catalog-seen.json. The Updates list
+uses the most recent successful cask check in this session.
+
+Use the info button for details. Opening details for a recognized GitHub
+repository requests its public license, release feed and README preview.
+Only supported PNG previews are displayed. Package architecture is inferred
+from explicit requirements or download naming, not a complete list of all
+architectures offered by the publisher. Online metadata is for display only.
+Install and adoption still require confirmation and use Homebrew.
+
 ## Build from source
 
 Install stable Rust (edition 2024) and Apple command line tools.

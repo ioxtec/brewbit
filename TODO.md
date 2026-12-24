@@ -12,8 +12,8 @@
 - [x] Quiet mode with actionable alerts, optional weekly summaries, manual and mirrored-display presentation pauses and optional menu icon hiding.
 
 ## 0.4.0 — Catalog
-- [ ] Add a native sidebar with discovery, popular, recent, categories, installed apps and updates.
-- [ ] Add detail views with screenshots, repository, license, architectures, version history and installation.
+- [x] Add a native sidebar with discovery, popular, recent, categories, installed apps and updates.
+- [x] Add detail views with installation and, when available, a screenshot, repository, license, package architecture and release history.
 
 ## 0.5.0 — Cleanup
 - [ ] Preview space from stale versions, downloads, unused dependencies and temporary files.

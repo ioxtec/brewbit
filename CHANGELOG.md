@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Browse apps by category, 30-day Homebrew popularity, new arrivals, installed apps, pending updates and adoption candidates.
+- Open the info button to see package details, a screenshot and recent GitHub releases when available. Start installation or adoption from the same view.
+- Keep the current search and scroll position when returning from details.
+
 ## 0.3.0
 
 - Defer recognized running applications and check again before upgrading.
