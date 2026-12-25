@@ -59,7 +59,7 @@ def verify(directory):
         subprocess.run(["xcrun", "swift", "script/verify.swift", previous["SUPublicEDKey"], signature, archive], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
         binary = app / "Contents/MacOS/brewbit"
-        subprocess.run(["lipo", "-verify_arch", "arm64", binary], check=True)
+        subprocess.run(["lipo", binary, "-verify_arch", "arm64"], check=True)
         for resource in ("Brewbit.icns", "Brewbit-Install.pkg", "Brewbit-Remove.pkg", "Upgrade.command"):
             require((app / "Contents/Resources" / resource).is_file(), f"Missing {resource}")
         require(os.access(app / "Contents/Resources/Upgrade.command", os.X_OK), "Terminal script is not executable")
