@@ -29,8 +29,10 @@ Choose a mode in **Settings → Brewbit**.
 - **Semi-automatic** downloads in the background and waits for a click to restart.
 - **Manual** checks only when requested from the More menu.
 
-Scheduled updates use the panel badge instead of a release notes window.
-If Sparkle needs confirmation, the badge opens its prompt.
+Manual and scheduled checks use the panel without opening Sparkle windows.
+The More menu reports the result. A manual check downloads an available update.
+Clicking the badge during download queues a restart once staging and active tasks finish.
+Major upgrades and scheduled downloads with automatic downloading disabled wait for a click.
 
 Click **Update** next to Brewbit in the panel to restart without waiting for
 inactivity. If a task is running, Brewbit finishes it first. Sparkle can also install a staged

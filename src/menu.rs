@@ -10,6 +10,7 @@ use crate::{
     panel::Panel,
     progress::{Dashboard, Event, History},
 };
+use block2::Block;
 use objc2::{
     DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -92,11 +93,11 @@ define_class!(
             }
         }
         #[unsafe(method(updater:didFindValidUpdate:))]
-        fn found(&self,_u:&AnyObject,item:&AnyObject){self.ivars().updater.phase(item,tr::found_self());}
+        fn found(&self,_u:&AnyObject,item:&AnyObject){self.ivars().updater.phase(item,tr::found_self()); self.draw();}
         #[unsafe(method(updater:willDownloadUpdate:withRequest:))]
-        fn downloading(&self,_u:&AnyObject,item:&AnyObject,_request:&AnyObject){self.ivars().updater.phase(item,tr::down_self());}
+        fn downloading(&self,_u:&AnyObject,item:&AnyObject,_request:&AnyObject){self.ivars().updater.phase(item,tr::down_self()); self.draw();}
         #[unsafe(method(updater:didDownloadUpdate:))]
-        fn downloaded(&self,_u:&AnyObject,item:&AnyObject){self.ivars().updater.phase(item,tr::got_self());}
+        fn downloaded(&self,_u:&AnyObject,item:&AnyObject){self.ivars().updater.phase(item,tr::got_self()); self.draw();}
 
         #[unsafe(method(panelWillClose:))]
         fn panel_will_close(&self, _notification: &AnyObject) {
@@ -248,11 +249,7 @@ define_class!(
             let state = self.ivars();
             state.panel.close();
             let busy = state.worker.borrow().is_some();
-            if state.updater.pending() {
-                state.updater.install_pending(busy);
-            } else if !busy && state.updater.reminder.get() {
-                state.updater.check();
-            }
+            state.updater.install_pending(busy);
             self.draw();
         }
 
@@ -270,39 +267,97 @@ define_class!(
             let _ = Command::new("/usr/bin/open").arg("https://github.com/ioxtec/brewbit/releases").status();
         }
 
-        // Sparkle may require user input instead of offering a silent install handler.
-        // Keep those scheduled prompts behind the badge until explicitly requested.
-        #[unsafe(method(supportsGentleScheduledUpdateReminders))]
-        fn gentle_reminders(&self) -> bool { true }
-
-        #[unsafe(method(standardUserDriverShouldHandleShowingScheduledUpdate:andInImmediateFocus:))]
-        fn show_scheduled(&self, _item: &AnyObject, _focus: bool) -> bool { false }
-
-        #[unsafe(method(standardUserDriverWillHandleShowingUpdate:forUpdate:state:))]
-        fn show_reminder(&self, handled: bool, item: &AnyObject, _state: &AnyObject) {
-            let updater = &self.ivars().updater;
-            if !handled && !updater.pending() {
-                updater.phase(item, tr::update_badge());
-                updater.reminder.set(true);
-                self.draw();
+        // SPUUserDriver. Sparkle invokes these callbacks on the main thread.
+        #[unsafe(method(showUpdatePermissionRequest:reply:))]
+        fn permission(&self, _request: &AnyObject, reply: &Block<dyn Fn(*const AnyObject)>) {
+            // The plist opts in. If that policy is absent, do not infer consent.
+            unsafe {
+                let class = objc2::runtime::AnyClass::get(c"SUUpdatePermissionResponse").unwrap();
+                let obj: objc2::rc::Allocated<AnyObject> = msg_send![class, alloc];
+                let answer: Retained<AnyObject> = msg_send![obj, initWithAutomaticUpdateChecks: false, sendSystemProfile: false];
+                reply.call((&*answer as *const AnyObject,));
             }
         }
 
-        #[unsafe(method(standardUserDriverWillFinishUpdateSession))]
-        fn finish_reminder(&self) {
-            let updater = &self.ivars().updater;
-            if updater.reminder.replace(false) && !updater.pending() {
-                updater.reset();
-                self.draw();
-            }
+        #[unsafe(method(showUserInitiatedUpdateCheckWithCancellation:))]
+        fn begin_check(&self, _cancel: &Block<dyn Fn()>) {
+            self.ivars().updater.result(tr::checking());
+            self.draw();
         }
+
+        #[unsafe(method(showUpdateFoundWithAppcastItem:state:reply:))]
+        fn offer(&self, item: &AnyObject, state: &AnyObject, reply: &Block<dyn Fn(isize)>) {
+            let updater = &self.ivars().updater;
+            // SAFETY: Sparkle provides SUAppcastItem and SPUUserUpdateState.
+            let (info, major, stage, initiated): (bool,bool,isize,bool) = unsafe {
+                (msg_send![item, isInformationOnlyUpdate], msg_send![item, isMajorUpgrade],
+                 msg_send![state, stage], msg_send![state, userInitiated])
+            };
+            if info {
+                updater.result(tr::changes());
+                reply.call((crate::updater::DISMISS,));
+            } else {
+                updater.phase(item, tr::found_self());
+                updater.handle_offer(reply, stage == crate::updater::INSTALLING, major || (!initiated && !updater.downloads_enabled()));
+                self.resume_if_ready();
+            }
+            self.draw();
+        }
+
+        #[unsafe(method(showReadyToInstallAndRelaunch:))]
+        fn ready(&self, reply: &Block<dyn Fn(isize)>) {
+            self.ivars().updater.stage(reply);
+            self.resume_if_ready();
+            self.draw();
+        }
+
+        #[unsafe(method(showUpdateNotFoundWithError:acknowledgement:))]
+        fn current(&self, _error: &AnyObject, ack: &Block<dyn Fn()>) {
+            self.ivars().updater.result(tr::current());
+            ack.call(());
+            self.draw();
+        }
+
+        #[unsafe(method(showUpdaterError:acknowledgement:))]
+        fn update_error(&self, _error: &AnyObject, ack: &Block<dyn Fn()>) {
+            self.ivars().updater.result(tr::update_failed());
+            ack.call(());
+            self.draw();
+        }
+
+        #[unsafe(method(showUpdateInstalledAndRelaunched:acknowledgement:))]
+        fn installed(&self, _relaunched: bool, ack: &Block<dyn Fn()>) {
+            self.ivars().updater.reset();
+            ack.call(());
+            self.draw();
+        }
+
+        // Delegate callbacks already report the phase. No separate progress window.
+        #[unsafe(method(showUpdateReleaseNotesWithDownloadData:))]
+        fn notes(&self, _data: &AnyObject) {}
+        #[unsafe(method(showUpdateReleaseNotesFailedToDownloadWithError:))]
+        fn notes_failed(&self, _error: &AnyObject) {}
+        #[unsafe(method(showDownloadInitiatedWithCancellation:))]
+        fn download_started(&self, _cancel: &Block<dyn Fn()>) {}
+        #[unsafe(method(showDownloadDidReceiveExpectedContentLength:))]
+        fn expected(&self, _length: u64) {}
+        #[unsafe(method(showDownloadDidReceiveDataOfLength:))]
+        fn received(&self, _length: u64) {}
+        #[unsafe(method(showDownloadDidStartExtractingUpdate))]
+        fn extracting(&self) {}
+        #[unsafe(method(showExtractionReceivedProgress:))]
+        fn extraction_progress(&self, _progress: f64) {}
+        #[unsafe(method(showInstallingUpdateWithApplicationTerminated:retryTerminatingApplication:))]
+        fn installing(&self, _terminated: bool, _retry: &Block<dyn Fn()>) {}
+        #[unsafe(method(dismissUpdateInstallation))]
+        fn dismiss_installation(&self) {}
 
         #[unsafe(method(updater:willInstallUpdateOnQuit:immediateInstallationBlock:))]
         fn on_download(&self, _updater: &AnyObject, _item: &AnyObject, handler: &block2::Block<dyn Fn()>) -> bool {
             self.ivars().updater.phase(_item,tr::got_self());
             self.ivars().updater.defer(handler, false);
             self.draw();
-            self.retry_restart();
+            self.resume_if_ready();
             true
         }
 
@@ -321,8 +376,8 @@ define_class!(
         }
 
         #[unsafe(method(updater:didAbortWithError:))]
-        fn aborted(&self, _updater: &AnyObject, _error: &AnyObject) {
-            self.ivars().updater.reset();
+        fn aborted(&self, _updater: &AnyObject, error: &objc2_foundation::NSError) {
+            self.ivars().updater.result(if error.code() == crate::updater::NO_UPDATE { tr::current() } else { tr::update_failed() });
             self.draw();
         }
 
@@ -350,6 +405,19 @@ define_class!(
 );
 
 impl Controller {
+    fn resume_if_ready(&self) {
+        let state = self.ivars();
+        if state.updater.pending() {
+            if state.updater.restart_requested() {
+                let busy = state.worker.borrow().is_some();
+                state.updater.resume(busy, false);
+            }
+            if state.updater.pending() {
+                self.retry_restart();
+            }
+        }
+    }
+
     fn retry_restart(&self) {
         if self.ivars().retry_scheduled.replace(true) {
             return;
@@ -420,7 +488,7 @@ impl Controller {
             state.dashboard.borrow_mut().busy = false;
         }
         self.draw();
-        if state.updater.restart_requested() {
+        if state.updater.pending() && state.updater.restart_requested() {
             state.updater.resume(false, false);
             return;
         }
@@ -761,7 +829,7 @@ impl Controller {
                 }
             }
         }
-        if state.updater.restart_requested() {
+        if state.updater.pending() && state.updater.restart_requested() {
             state.updater.resume(false, false);
         }
         self.draw();
@@ -950,6 +1018,10 @@ pub fn run(verify: bool, interface_only: bool) {
                 r#"{"name":"demo","installed_versions":["1"],"current_version":"2"}"#,
             )
             .unwrap();
+            // Exercise the ready-to-restart badge without starting a live update.
+            let reply = block2::RcBlock::new(|_: isize| panic!("Unexpected restart in UI check"));
+            updater.stage(&reply);
+            assert!(updater.has_update() && updater.pending());
             let mut d = state.dashboard.borrow_mut();
             d.title = tr::pending(1);
             d.subtitle = tr::waiting_idle().into();

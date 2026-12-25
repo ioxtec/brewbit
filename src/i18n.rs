@@ -931,6 +931,13 @@ message!(
     "Instalar la actualización descargada y reiniciar Brewbit"
 );
 message!(
+    install_after_download,
+    "Install and restart as soon as the download is ready",
+    "Zainstaluj i uruchom ponownie po pobraniu",
+    "Nach dem Download installieren und neu starten",
+    "Instalar y reiniciar al terminar la descarga"
+);
+message!(
     queued_restart,
     "Brewbit will restart once the current task finishes",
     "Brewbit uruchomi się ponownie po zakończeniu bieżącego zadania",

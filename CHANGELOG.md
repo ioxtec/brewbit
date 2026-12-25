@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- Check for Brewbit updates from the menu without opening Sparkle windows. See the result in the menu and download status beside Brewbit.
+- Click the badge during a download to restart as soon as the update is ready and active tasks finish. Automatic mode still waits for ten minutes of inactivity.
+
 ## 1.0.0
 
 - Transfer selected Homebrew packages to another Mac with a Brewfile. Review 30 days of updates, failures, durations and estimated reclaimed space.

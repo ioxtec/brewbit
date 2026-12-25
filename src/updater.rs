@@ -9,15 +9,23 @@ use objc2::{
 use objc2_foundation::{NSBundle, NSString, NSUserDefaults, ns_string};
 use std::cell::{Cell, OnceCell, RefCell};
 
+// SPUUserUpdateChoice from Sparkle's SPUUserUpdateState.h.
+const INSTALL: isize = 1;
+pub const DISMISS: isize = 2;
+// SPUUserUpdateStageInstalling and SUNoUpdateError in Sparkle 2.
+pub const INSTALLING: isize = 2;
+pub const NO_UPDATE: isize = 1001;
+type ChoiceReply = RcBlock<dyn Fn(isize)>;
+
 #[derive(Default)]
 pub struct Updater {
-    controller: OnceCell<Retained<AnyObject>>,
+    engine: OnceCell<Retained<AnyObject>>,
     pending: RefCell<Option<RcBlock<dyn Fn()>>>,
     target: RefCell<String>,
     phase: Cell<&'static str>,
     pub busy: Cell<bool>,
     manual: Cell<bool>,
-    pub reminder: Cell<bool>,
+    offer: RefCell<Option<ChoiceReply>>,
     restarting: Cell<bool>,
 }
 
@@ -74,29 +82,27 @@ impl Updater {
             if !bundle.load() {
                 return false;
             }
-            let Some(class) = AnyClass::get(c"SPUStandardUpdaterController") else {
+            let Some(class) = AnyClass::get(c"SPUUpdater") else {
                 return false;
             };
             let obj: objc2::rc::Allocated<AnyObject> = msg_send![class, alloc];
-            let controller: Retained<AnyObject> = msg_send![obj,
-                initWithStartingUpdater: false, updaterDelegate: delegate,
-                userDriverDelegate: delegate];
-            let controller = self.controller.get_or_init(|| controller);
-            let updater: Retained<AnyObject> = msg_send![controller, updater];
+            // Use the panel as SPUUserDriver for both scheduled and explicit checks.
+            let updater: Retained<AnyObject> = msg_send![obj,
+                initWithHostBundle: &*main, applicationBundle: &*main,
+                userDriver: delegate, delegate: delegate];
+            let updater = self.engine.get_or_init(|| updater);
             if verify {
-                let interval: f64 = msg_send![&*updater, updateCheckInterval];
+                let interval: f64 = msg_send![&**updater, updateCheckInterval];
                 return interval > 0.;
             }
-            let _: () = msg_send![controller, startUpdater];
+            let started: bool =
+                msg_send![&**updater, startUpdater: std::ptr::null_mut::<*mut AnyObject>()];
+            started
         }
-        true
     }
 
     fn engine(&self) -> Option<Retained<AnyObject>> {
-        // SAFETY: Only SPUStandardUpdaterController instances are stored here.
-        self.controller
-            .get()
-            .map(|c| unsafe { msg_send![c, updater] })
+        self.engine.get().cloned()
     }
 
     pub fn last_check(&self) -> String {
@@ -121,7 +127,7 @@ impl Updater {
     pub fn details(&self) -> String {
         let target = self.target.borrow();
         if target.is_empty() {
-            return String::new();
+            return self.phase.get().into();
         }
         let reason = if !self.pending() {
             self.phase.get()
@@ -180,7 +186,7 @@ impl Updater {
     }
 
     pub fn mode(&self) -> Mode {
-        // Respect existing Sparkle opt-outs, including changes in its manual dialog.
+        // Preserve existing Sparkle opt-outs.
         if self.engine().is_some_and(|u| unsafe {
             let checks: bool = msg_send![&*u, automaticallyChecksForUpdates];
             !checks
@@ -209,8 +215,14 @@ impl Updater {
         }
     }
 
+    pub fn downloads_enabled(&self) -> bool {
+        // SAFETY: SPUUpdater exposes this preference as BOOL.
+        self.engine()
+            .is_some_and(|u| unsafe { msg_send![&*u, automaticallyDownloadsUpdates] })
+    }
+
     pub fn has_update(&self) -> bool {
-        self.pending() || self.reminder.get()
+        !self.restarting() && (self.pending() || !self.target.borrow().is_empty() || self.offered())
     }
 
     pub fn mark_restarting(&self) {
@@ -222,11 +234,18 @@ impl Updater {
     }
 
     pub fn can_check(&self) -> bool {
-        !self.restarting()
-            && (self.pending.borrow().is_some()
-                || self
-                    .engine()
-                    .is_some_and(|u| unsafe { msg_send![&*u, canCheckForUpdates] }))
+        if self.restarting() {
+            return false;
+        }
+        if self.has_update() {
+            return self.pending() && !self.restart_requested();
+        }
+        // Sparkle allows focusing an existing session, but we only start fresh checks.
+        self.engine().is_some_and(|u| unsafe {
+            let allowed: bool = msg_send![&*u, canCheckForUpdates];
+            let active: bool = msg_send![&*u, sessionInProgress];
+            allowed && !active
+        })
     }
 
     pub fn pending(&self) -> bool {
@@ -234,14 +253,45 @@ impl Updater {
     }
 
     pub fn restart_requested(&self) -> bool {
-        self.pending() && self.manual.get()
+        self.has_update() && self.manual.get()
     }
 
     pub fn install_pending(&self, busy: bool) {
         if self.pending() {
             self.manual.set(true);
             self.resume(busy, false);
+        } else if self.has_update() {
+            self.manual.set(true);
+            if let Some(reply) = self.offer.take() {
+                reply.call((INSTALL,));
+            }
         }
+    }
+
+    pub fn offered(&self) -> bool {
+        self.offer.borrow().is_some()
+    }
+
+    pub fn result(&self, message: &'static str) {
+        self.reset();
+        self.phase.set(message);
+    }
+
+    pub fn handle_offer(&self, reply: &Block<dyn Fn(isize)>, installing: bool, needs_click: bool) {
+        if installing {
+            // An install reply in this stage can quit the app immediately.
+            self.stage(reply);
+        } else if needs_click && !self.manual.get() {
+            self.offer.replace(Some(reply.copy()));
+        } else {
+            reply.call((INSTALL,));
+        }
+    }
+
+    pub fn stage(&self, reply: &Block<dyn Fn(isize)>) {
+        let reply = reply.copy();
+        let install = RcBlock::new(move || reply.call((INSTALL,)));
+        self.defer(&install, false);
     }
 
     pub fn check(&self) {
@@ -259,13 +309,14 @@ impl Updater {
     }
 
     pub fn defer(&self, handler: &Block<dyn Fn()>, manual: bool) {
-        self.reminder.set(false);
-        self.manual.set(manual);
+        self.offer.take();
+        self.manual.set(manual || self.manual.get());
         self.pending.replace(Some(handler.copy()));
     }
 
     pub fn reset(&self) {
-        self.reminder.set(false);
+        self.offer.take();
+        self.manual.set(false);
         self.target.borrow_mut().clear();
         self.phase.set("");
         self.pending.take();
@@ -309,13 +360,64 @@ mod tests {
     }
 
     #[test]
+    fn download_starts_but_does_not_confirm_restart() {
+        let updater = Updater::default();
+        let choice = Rc::new(Cell::new(0));
+        let result = choice.clone();
+        let reply = RcBlock::new(move |value: isize| result.set(value));
+        updater.handle_offer(&reply, false, false);
+        assert_eq!(choice.replace(0), INSTALL);
+        updater.stage(&reply);
+        updater.resume(false, true);
+        assert!(updater.pending());
+        assert_eq!(choice.get(), 0);
+        updater.install_pending(false);
+        assert_eq!(choice.get(), INSTALL);
+    }
+
+    #[test]
+    fn early_click_is_remembered_until_staging_and_worker_completion() {
+        let updater = Updater::default();
+        updater.target.replace("1.0.2".into());
+        assert!(updater.has_update());
+        assert!(!updater.can_check());
+        updater.install_pending(false);
+        let fired = Rc::new(Cell::new(0));
+        let result = fired.clone();
+        updater.stage(&RcBlock::new(move |value: isize| result.set(value)));
+        updater.resume(true, false);
+        assert_eq!(fired.get(), 0);
+        updater.resume(false, true);
+        assert_eq!(fired.get(), INSTALL);
+        assert!(!updater.has_update());
+    }
+
+    #[test]
+    fn declined_download_preference_waits_for_badge_and_errors_clear_it() {
+        let updater = Updater::default();
+        let choice = Rc::new(Cell::new(0));
+        let result = choice.clone();
+        let reply = RcBlock::new(move |value: isize| result.set(value));
+        updater.handle_offer(&reply, false, true);
+        assert_eq!(choice.get(), 0);
+        updater.install_pending(false);
+        assert_eq!(choice.get(), INSTALL);
+        updater.result("failed");
+        assert!(!updater.has_update());
+        assert_eq!(updater.details(), "failed");
+        updater.handle_offer(&reply, true, false);
+        assert!(!updater.restart_requested());
+        assert!(updater.pending());
+    }
+
+    #[test]
     fn reminder_is_replaced_by_a_single_staged_update() {
         let updater = Updater::default();
-        updater.reminder.set(true);
+        updater.handle_offer(&RcBlock::new(|_: isize| {}), false, true);
         assert!(updater.has_update());
         assert!(!updater.pending());
         updater.defer(&RcBlock::new(|| {}), false);
-        assert!(!updater.reminder.get());
+        assert!(!updater.offered());
         assert!(updater.pending());
         updater.reset();
         assert!(!updater.has_update());
