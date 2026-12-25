@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Search installed Homebrew casks, Mac App Store apps and standalone apps in /Applications and ~/Applications together.
+- Choose Uninstall from an installed app's row or details and review its path and size. Standalone apps move to Trash after confirmation. Documents, settings and background services stay in place.
+- Open the update source from a single button with an aligned label, arrow and action-specific tooltip.
+
 ## 1.0.2
 
 - Follow validated GitHub release redirects when checking Sparkle feeds for apps such as Watra.
