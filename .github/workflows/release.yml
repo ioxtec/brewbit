@@ -1,7 +1,7 @@
 name: Release Brewbit
 on:
   push:
-    branches: [main, fix/release-trigger]
+    branches: [main, fix/verify-push]
   workflow_dispatch:
 
 permissions:
