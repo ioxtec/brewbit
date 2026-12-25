@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- Follow validated GitHub release redirects when checking Sparkle feeds for apps such as Watra.
+- Show the app name and update source when a feed check fails. The tooltip retains the overall feed count.
+
 ## 1.0.1
 
 - Check for Brewbit updates from the menu without opening Sparkle windows. See the result in the menu and download status beside Brewbit.
