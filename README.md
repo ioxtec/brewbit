@@ -49,6 +49,6 @@ Search the Homebrew catalog by app name, see what’s installed and review apps 
 2. [Download the latest release](https://github.com/ioxtec/brewbit/releases/latest) and follow the [verification and installation steps](GUIDE.md#download).
 3. Open Brewbit from Applications and choose **Settings** to set your update preferences.
 
-**Before installing** — Brewbit is ad hoc signed and has not been notarized by Apple. The optional helper packages are unsigned. Gatekeeper may block installation.
+The [release workflow](script/APPLE_RELEASE.md) requires Developer ID signatures and Apple notarization for new releases. Earlier downloads and local builds may trigger Gatekeeper warnings.
 
 [Updating from 0.1.0](GUIDE.md#updating-brewbit) · [How scheduling works](GUIDE.md#scheduled-updates) · [Optional installer service](GUIDE.md#optional-macos-installer-service)

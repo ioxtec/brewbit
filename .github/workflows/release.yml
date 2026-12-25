@@ -15,7 +15,10 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-15
-    timeout-minutes: 30
+    environment: apple-release
+    timeout-minutes: 180
+    env:
+      APPLE_RELEASE: "1"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -34,6 +37,16 @@ jobs:
       - name: Build and verify archive
         id: archive
         run: ./script/archive.sh
+      - name: Sign, notarize and validate app and installer
+        env:
+          VERSION: ${{ steps.archive.outputs.version }}
+          APPLE_P12_BASE64: ${{ secrets.APPLE_P12_BASE64 }}
+          APPLE_P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+          APPLE_KEY_BASE64: ${{ secrets.APPLE_KEY_BASE64 }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: ./script/apple_release.sh "$VERSION"
       - name: Sign and validate Sparkle update
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -45,10 +58,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.archive.outputs.version }}
         run: |
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || exit 0
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "Brewbit $VERSION is already published."
             exit 0
           fi
           zip="dist/Brewbit-$VERSION-macOS-arm64.zip"
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Brewbit $VERSION" \
-            --notes-file dist/RELEASE_NOTES.md "$zip" "$zip.sha256" dist/appcast.xml
+            --notes-file dist/RELEASE_NOTES.md "$zip" "$zip.sha256" "${zip%.zip}.pkg" "${zip%.zip}.pkg.sha256" dist/appcast.xml

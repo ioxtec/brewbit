@@ -11,9 +11,8 @@ Install Homebrew in /opt/homebrew or /usr/local. The catalog expects Homebrew 7.
 Download the ZIP and its matching .sha256 file into the same folder and run
 `shasum -a 256 -c Brewbit-*.zip.sha256` there. Extract Brewbit.app and move it to Applications.
 
-The app is ad hoc signed. The optional helper packages are unsigned.
-These builds lack Developer ID signing and Apple notarization. Gatekeeper may block
-them. You can also review the source and build locally.
+New automated releases include a signed and notarized PKG alongside the ZIP.
+Older releases and local previews may lack notarization.
 
 ## Updating Brewbit
 
@@ -221,7 +220,7 @@ Verification uses ~/Library/Logs/Brewbit-verify.log.
 
 Install while signed in to the desktop account that will use Brewbit.
 Setup binds the service to the active console UID (501 or higher) at installation.
-The embedded executable uses an ad hoc signature and the hardened runtime.
+The embedded executable uses the hardened runtime. Release builds sign it with Developer ID and sign both helper packages.
 
 In “Pomocnik administratora…” open the setup package and approve it in the
 macOS Installer. The package installs a root-owned launchd job and executable
@@ -278,7 +277,7 @@ command finishes, use “Sprawdź” or wait for the next scheduled check.
 ## Releases
 
 A push to main runs formatting checks, tests and Clippy on a standard macOS
-GitHub Actions runner. It publishes the verified ZIP, SHA-256 checksum and signed appcast.xml together.
+GitHub Actions runner. It publishes the verified ZIP, PKG, SHA-256 checksums and signed appcast.xml together.
 The app bundles Sparkle from a checksum-pinned upstream release. The Actions
 secret SPARKLE_PRIVATE_KEY must match SUPublicEDKey in script/Info.plist.
 Keep the signing key backed up securely. Losing it can require a manual reinstall.

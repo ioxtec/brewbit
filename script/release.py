@@ -39,8 +39,8 @@ def main():
     if not notes:
         notes = git("log", "--no-merges", "--format=- %s", f"{tag}..HEAD" if tag else "HEAD")
     notes += "\n\n**macOS 14+ · Apple Silicon · Homebrew**\n\n"
-    notes += "Ad hoc signature only. The optional installer packages are unsigned. "
-    notes += "This build is not notarized and Gatekeeper may block it.\n"
+    if not os.environ.get("APPLE_RELEASE"):
+        notes += "Local build with ad hoc signing and unsigned helper packages.\n"
     directory = Path(os.environ.get("BREWBIT_DIST", "dist"))
     directory.mkdir(exist_ok=True)
     (directory / "RELEASE_NOTES.md").write_text(notes)
