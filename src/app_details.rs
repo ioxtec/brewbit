@@ -285,9 +285,7 @@ impl Details {
         )));
         self.home.setTag(id as isize);
         self.home.setEnabled(!app.homepage.is_empty());
-        let installed = app.status == Status::Installed
-            && app.token != "brewbit"
-            && brewbit_installer::catalog::token_ok(&app.token);
+        let installed = crate::uninstall::eligible(app);
         self.action.setHidden(installed);
         self.uninstall.setHidden(!installed);
         self.uninstall.setEnabled(installed && !busy);
@@ -297,7 +295,7 @@ impl Details {
             Status::Available => tr::install_button(),
             Status::Installed => tr::in_brew(),
             Status::Adopt => tr::adopt_button(),
-            Status::Local => tr::local(),
+            Status::Local | Status::Standalone => tr::local(),
         }));
         self.action
             .setEnabled(!busy && matches!(app.status, Status::Available | Status::Adopt));

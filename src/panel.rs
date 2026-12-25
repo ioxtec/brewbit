@@ -542,30 +542,26 @@ impl Panel {
                     label(&list, rect(42., y + 17., 177., 17.), &u.name, 12., true);
                     label(
                         &list,
-                        rect(42., y + 1., 252., 16.),
+                        rect(42., y + 1., 177., 16.),
                         &format!("{}  →  {}", u.current, u.latest),
                         11.,
                         false,
                     )
                     .setTextColor(Some(&NSColor::secondaryLabelColor()));
-                    let provider = label(
-                        &list,
-                        rect(222., y + 17., 78., 17.),
-                        u.provider(),
-                        11.,
-                        false,
-                    );
-                    provider.setAlignment(NSTextAlignment::Right);
-                    provider.setTextColor(Some(&NSColor::secondaryLabelColor()));
-                    let tip = tr::open_source(format!("{} · {}", u.name, u.provider()));
+                    let tip = u.open_hint();
                     let button = icon_button(
                         &list,
                         target,
-                        rect(303., y + 5., 24., 26.),
+                        rect(226., y + (ROW - 24.) / 2., 101., 24.),
                         "arrow.up.right.square",
                         &tip,
                         sel!(openSource:),
                     );
+                    button.setTitle(&NSString::from_str(u.provider()));
+                    button.setControlSize(NSControlSize::Small);
+                    button.setFont(Some(&NSFont::systemFontOfSize(11.)));
+                    button.setImagePosition(NSCellImagePosition::ImageTrailing);
+                    button.setBordered(true);
                     button.setTag(i as isize);
                     button.setEnabled(!d.busy);
                 }

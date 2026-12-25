@@ -166,7 +166,16 @@ fn smart_clean(mtm: MainThreadMarker, mut groups: Vec<Group>) -> Option<Task> {
 
 fn uninstall_dialog(mtm: MainThreadMarker, mut plan: uninstall::Plan) -> Option<Task> {
     let title = format!("{} · {}", plan.app.name, plan.version());
-    let dialog = dialog(mtm, &title, tr::remove_hint());
+    let local = plan.app.status == crate::catalog::Status::Standalone;
+    let dialog = dialog(
+        mtm,
+        &title,
+        if local {
+            tr::trash_hint()
+        } else {
+            tr::remove_hint()
+        },
+    );
     let view = NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 510., 108.));
     let path = plan
         .app
@@ -200,7 +209,7 @@ fn uninstall_dialog(mtm: MainThreadMarker, mut plan: uninstall::Plan) -> Option<
         view.addSubview(&check);
         options.push(check);
     }
-    if options.is_empty() {
+    if options.is_empty() && !local {
         let note = NSTextField::labelWithString(&NSString::from_str(tr::no_extras()), mtm);
         note.setFrame(frame(0., 42., 510., 23.));
         view.addSubview(&note);

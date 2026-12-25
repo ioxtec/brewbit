@@ -119,7 +119,7 @@ On the destination Mac with Homebrew installed, choose **Restore** in the same m
 
 The list includes installed formulae, dependencies and casks. It may reveal private tap names. It excludes version pins, installation options, credentials, licenses, preferences, files and application data. Back these up separately. Brewbit accepts its own simple double-quoted `brew` and `cask` declarations and comments. It never evaluates Ruby or runs a full Brewfile. A third-party tap may need to be configured separately.
 
-## Smart Clean and uninstalling in 0.5.0
+## Smart Clean and uninstalling
 
 Open **Smart Clean** from More or the catalog. Review one group at a time.
 Estimates can overlap. Homebrew supplies the cleanup preview and determines
@@ -137,7 +137,11 @@ Settings → Notifications includes an optional 30-day cleanup of completed
 downloads only. The first run waits 30 days, then uses a successful scheduled
 check outside presentation pauses. This is disabled by default.
 
-Open the info button for an installed cask and choose **Uninstall**.
+Open **Apps → Installed** to search Homebrew casks and top-level application bundles in /Applications and ~/Applications. Select **Uninstall** in the row or details view and review the path and size before confirming.
+
+For a standalone or App Store app, Brewbit moves just the selected .app to Trash. Settings, documents and background services remain. Use the vendor uninstaller for products with additional services. Protected Apple apps, Brewbit itself and unverified locations are excluded from standalone removal.
+
+For Homebrew casks, the confirmation includes the installed version.
 Quit the app first. Brewbit checks the installed version again, then uses
 Homebrew's standard cask uninstall without force or zap. Vendor uninstall
 steps may require administrator authorization. Brewbit never enters passwords.

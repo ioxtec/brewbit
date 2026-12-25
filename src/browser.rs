@@ -559,6 +559,20 @@ impl Browser {
                 app.token, app.version, app.homepage
             )));
             row.info.setToolTip(Some(&row.info.stringValue()));
+            if self.section.get() == 3 {
+                let path = app
+                    .local_path
+                    .as_deref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                let text = if app.status == Status::Standalone {
+                    format!("{} · {}", app.version, path)
+                } else {
+                    format!("Homebrew · {} · {}", app.token, app.version)
+                };
+                row.info.setStringValue(&NSString::from_str(&text));
+                row.info.setToolTip(Some(&row.info.stringValue()));
+            }
             let details = NSString::from_str(&format!("{} · {}", tr::app_info(), app.name));
             row.details.setAccessibilityLabel(Some(&details));
             row.details.setToolTip(Some(&details));
@@ -582,11 +596,21 @@ impl Browser {
             row.launch.setToolTip(Some(&launch));
             row.launch.setAccessibilityLabel(Some(&launch));
             row.action.setTag(id as isize);
+            let remove = self.section.get() == 3 && crate::uninstall::eligible(app);
+            // Recycled buttons must change both their action and title when switching sections.
+            unsafe {
+                row.action.setAction(Some(if remove {
+                    sel!(uninstallApp:)
+                } else {
+                    sel!(installApp:)
+                }));
+            }
             row.action.setTitle(&NSString::from_str(match app.status {
+                _ if remove => tr::remove_app(),
                 Status::Available => tr::install_button(),
                 Status::Installed => tr::in_brew(),
                 Status::Adopt => tr::adopt_button(),
-                Status::Local => tr::local(),
+                Status::Local | Status::Standalone => tr::local(),
             }));
             row.action
                 .setAccessibilityLabel(Some(&NSString::from_str(&format!(
@@ -595,7 +619,8 @@ impl Browser {
                     app.name
                 ))));
             row.action.setEnabled(
-                !self.busy.get() && matches!(app.status, Status::Available | Status::Adopt),
+                !self.busy.get()
+                    && (remove || matches!(app.status, Status::Available | Status::Adopt)),
             );
         }
         self.draw_icons(false);

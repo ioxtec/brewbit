@@ -50,6 +50,7 @@ pub enum Status {
     Installed,
     Adopt,
     Local,
+    Standalone,
 }
 
 #[derive(Clone)]
@@ -97,6 +98,12 @@ fn adoptable(path: &Path) -> bool {
 }
 
 pub fn load() -> Result<Library, String> {
+    let mut lib = inventory()?;
+    lib.recent = crate::discovery::record(&lib);
+    Ok(lib)
+}
+
+pub fn inventory() -> Result<Library, String> {
     let signed = SignedIndex::load()?;
     let list = brew::command()?
         .args(["list", "--cask", "-1"])
@@ -113,9 +120,7 @@ pub fn load() -> Result<Library, String> {
         PathBuf::from("/Applications"),
         PathBuf::from(env::var_os("HOME").unwrap_or_default()).join("Applications"),
     ];
-    let mut lib = build(signed.index, installed, &roots);
-    lib.recent = crate::discovery::record(&lib);
-    Ok(lib)
+    Ok(build(signed.index, installed, &roots))
 }
 
 pub(crate) fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Library {
@@ -210,7 +215,56 @@ pub(crate) fn build(index: Index, mut installed: HashSet<String>, roots: &[PathB
             local_path: None,
         });
     }
+    // Add physical bundles only to Installed. Keep adoption and catalog entries separate.
+    let managed: HashSet<_> = lib
+        .apps
+        .iter()
+        .filter(|a| a.status == Status::Installed)
+        .filter_map(|a| a.local_path.clone())
+        .collect();
+    for path in local.into_values().flatten() {
+        if managed.contains(&path) || path.is_symlink() {
+            continue;
+        }
+        if let Some(app) = standalone(path) {
+            lib.apps.push(app);
+            lib.installed += 1;
+        }
+    }
     lib
+}
+
+fn standalone(path: PathBuf) -> Option<App> {
+    let file = path.join("Contents/Info.plist");
+    if file.is_symlink() || !file.is_file() || file.metadata().ok()?.len() > 2_000_000 {
+        return None;
+    }
+    let info = plist::Value::from_file(file).ok()?.into_dictionary()?;
+    let field = |key: &str| info.get(key)?.as_string();
+    let token = field("CFBundleIdentifier")?.to_owned();
+    let name = path.file_stem()?.to_str()?.to_owned();
+    let version = field("CFBundleShortVersionString")
+        .or_else(|| field("CFBundleVersion"))
+        .unwrap_or_default()
+        .to_owned();
+    let source = if path.join("Contents/_MASReceipt/receipt").is_file() {
+        "App Store"
+    } else {
+        tr::local()
+    };
+    Some(App {
+        search: format!("{name} {token} {source}").to_lowercase(),
+        token,
+        name,
+        version,
+        desc: source.into(),
+        local_path: Some(path),
+        repo: None,
+        architecture: tr::missing_info(),
+        category: 12,
+        homepage: String::new(),
+        status: Status::Standalone,
+    })
 }
 
 impl Library {
@@ -220,9 +274,21 @@ impl Library {
             .apps
             .iter()
             .enumerate()
-            .filter(|(_, a)| status.is_none_or(|s| a.status == s) && a.search.contains(&q))
+            .filter(|(_, a)| {
+                let visible = match status {
+                    Some(Status::Installed) => {
+                        matches!(a.status, Status::Installed | Status::Standalone)
+                    }
+                    Some(s) => a.status == s,
+                    None => a.status != Status::Standalone,
+                };
+                visible && a.search.contains(&q)
+            })
             .map(|(i, _)| i)
             .collect::<Vec<_>>();
+        if status == Some(Status::Installed) {
+            ids.sort_by_cached_key(|&i| self.apps[i].name.to_lowercase());
+        }
         if !q.is_empty() {
             ids.sort_by_key(|&i| {
                 let a = &self.apps[i];
@@ -346,6 +412,49 @@ mod tests {
             "sample@beta":{"names":["Sample Beta"],"version":"2.0","tap_string":"homebrew/cask","raw_artifacts":[[":app",["Sample.app"]]]}
         }})).unwrap();
         (dir, index)
+    }
+
+    #[test]
+    fn installed_includes_unlisted_and_store_bundles_once_without_polluting_catalog() {
+        let (dir, index) = fixture();
+        for name in ["Sample", "Unlisted", "Store"] {
+            let contents = dir.path().join(format!("{name}.app/Contents"));
+            fs::create_dir_all(&contents).unwrap();
+            let info = HashMap::from([
+                ("CFBundleIdentifier", format!("org.example.{name}")),
+                ("CFBundleShortVersionString", "3.4".into()),
+            ]);
+            plist::to_file_xml(contents.join("Info.plist"), &info).unwrap();
+            if name == "Store" {
+                fs::create_dir(contents.join("_MASReceipt")).unwrap();
+                fs::write(contents.join("_MASReceipt/receipt"), "").unwrap();
+            }
+        }
+        std::os::unix::fs::symlink(
+            dir.path().join("Unlisted.app"),
+            dir.path().join("Alias.app"),
+        )
+        .unwrap();
+        let roots = [dir.path().to_owned()];
+        let lib = build(index, HashSet::from(["sample".into()]), &roots);
+        let installed = lib.results("", Some(Status::Installed));
+        assert_eq!(installed.len(), 3);
+        assert_eq!(lib.installed, installed.len());
+        assert_eq!(lib.results("", None).len(), 2);
+        let local = &lib.apps[lib.results("unLIST", Some(Status::Installed))[0]];
+        assert_eq!(local.version, "3.4");
+        assert_eq!(local.status, Status::Standalone);
+        assert_eq!(
+            lib.apps[lib.results("store", Some(Status::Installed))[0]].desc,
+            "App Store"
+        );
+        let (_, index) = fixture();
+        let unmanaged = build(index, HashSet::new(), &roots);
+        assert_eq!(
+            unmanaged.results("sample", Some(Status::Installed)).len(),
+            1
+        );
+        assert_eq!(unmanaged.results("sample", Some(Status::Adopt)).len(), 1);
     }
 
     #[test]

@@ -411,10 +411,10 @@ message!(
 );
 message!(
     installed_hint,
-    "Apps detected by Homebrew. Package versions are from the catalog.",
-    "Aplikacje wykryte przez Homebrew. Przy nazwie pakietu widzisz wersję z katalogu.",
-    "Von Homebrew erkannte Apps. Die Versionen stammen aus dem Katalog.",
-    "Apps detectadas por Homebrew. Las versiones son las del catálogo."
+    "Homebrew and local apps. Homebrew versions come from the catalog.",
+    "Aplikacje z Homebrew i spoza niego. Wersje pakietów Homebrew pochodzą z katalogu.",
+    "Homebrew und lokale Apps. Homebrew-Versionen stammen aus dem Katalog.",
+    "Apps locales y de Homebrew. Las versiones de Homebrew proceden del catálogo."
 );
 message!(
     suggestions_hint,
@@ -1820,4 +1820,19 @@ message!(
     "Koniec okna instalacji",
     "Ende des Installationszeitraums",
     "Fin del periodo de instalación"
+);
+
+message!(
+    trash_hint,
+    "Move this app to Trash? Documents, settings and background services will remain.",
+    "Przenieść aplikację do Kosza? Dokumenty, ustawienia i usługi działające w tle pozostaną na Macu.",
+    "App in den Papierkorb legen? Dokumente, Einstellungen und Hintergrunddienste bleiben erhalten.",
+    "¿Mover la app a la papelera? Se conservarán documentos, ajustes y servicios en segundo plano."
+);
+message!(
+    trash_failed,
+    "Could not move the app to Trash. Check permissions.",
+    "Nie udało się przenieść aplikacji do Kosza. Sprawdź uprawnienia.",
+    "Die App konnte nicht in den Papierkorb gelegt werden. Prüfe die Zugriffsrechte.",
+    "No se pudo mover la app a la papelera. Revisa los permisos."
 );

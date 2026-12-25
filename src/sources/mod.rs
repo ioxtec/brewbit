@@ -61,6 +61,14 @@ impl Update {
             Provider::GitHub(_) => "GitHub",
         }
     }
+    pub fn open_hint(&self) -> String {
+        if matches!(self.source, Provider::Sparkle(_)) {
+            tr::launch(&self.name)
+        } else {
+            tr::open_source(format!("{} · {}", self.name, self.provider()))
+        }
+    }
+
     pub fn open(&self) -> bool {
         let mut open = Command::new("/usr/bin/open");
         match &self.source {

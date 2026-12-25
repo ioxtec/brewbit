@@ -163,7 +163,7 @@ pub fn record(lib: &Library) -> Recent {
     let mut map = snapshot(
         lib.apps
             .iter()
-            .filter(|a| !a.version.is_empty())
+            .filter(|a| a.status != crate::catalog::Status::Standalone && !a.version.is_empty())
             .map(|a| a.token.as_str()),
         old.as_ref(),
         now,

@@ -1,4 +1,4 @@
-//! Keep the Homebrew uninstall and the optional, reversible user cleanup separate.
+//! Homebrew owns casks. Standalone removal only moves the confirmed bundle to Trash.
 use crate::{
     catalog::{App, Status},
     cleanup::{FileStamp, Result, brew_output, disk_usage},
@@ -13,13 +13,34 @@ use std::{
 
 pub struct Plan {
     pub app: App,
-    receipt: String,
+    receipt: Option<String>,
     identity: Option<(FileStamp, String)>,
     pub extras: Vec<(FileStamp, u64)>,
     pub app_size: Option<u64>,
 }
 
+pub fn eligible(app: &App) -> bool {
+    match app.status {
+        Status::Installed => {
+            app.token != "brewbit" && brewbit_installer::catalog::token_ok(&app.token)
+        }
+        Status::Standalone => {
+            valid_id(&app.token) && app.local_path.as_deref().is_some_and(in_applications)
+        }
+        _ => false,
+    }
+}
+
+fn in_applications(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "app")
+        && path.parent().is_some_and(|dir| {
+            dir == Path::new("/Applications")
+                || std::env::home_dir().is_some_and(|home| dir == home.join("Applications"))
+        })
+}
+
 fn valid_id(id: &str) -> bool {
+    let id = id.to_ascii_lowercase();
     id.contains('.')
         && !id.starts_with("com.apple.")
         && !id.starts_with("group.")
@@ -104,14 +125,25 @@ fn ensure_closed(id: Option<&str>, app: &App) -> Result<()> {
 
 impl Plan {
     pub fn scan(app: App) -> Result<Self> {
-        if app.status != Status::Installed {
+        if !eligible(&app) {
             return Err(tr::unavailable().into());
         }
-        let receipt = receipt(&app.token)?;
         let identity = app.local_path.as_deref().and_then(identity);
+        let receipt = if app.status == Status::Standalone {
+            if !identity
+                .as_ref()
+                .is_some_and(|(stamp, id)| id == &app.token && stamp.path.is_dir())
+            {
+                return Err(tr::clean_changed().into());
+            }
+            None
+        } else {
+            Some(receipt(&app.token)?)
+        };
         ensure_closed(identity.as_ref().map(|(_, id)| id.as_str()), &app)?;
         let mut extras = vec![];
-        if let Some((stamp, id)) = &identity
+        if receipt.is_some()
+            && let Some((stamp, id)) = &identity
             && exclusive(&stamp.path, id)
             && let Some(home) = std::env::var_os("HOME")
         {
@@ -127,10 +159,19 @@ impl Plan {
         })
     }
     pub fn version(&self) -> &str {
-        &self.receipt
+        self.receipt.as_deref().unwrap_or(&self.app.version)
     }
     pub fn apply(self) -> Result<String> {
-        if receipt(&self.app.token)? != self.receipt {
+        if let Some(expected) = &self.receipt {
+            if &receipt(&self.app.token)? != expected {
+                return Err(tr::clean_changed().into());
+            }
+        } else if !crate::catalog::inventory()?.apps.iter().any(|a| {
+            a.status == Status::Standalone
+                && a.token == self.app.token
+                && a.local_path == self.app.local_path
+                && eligible(a)
+        }) {
             return Err(tr::clean_changed().into());
         }
         if self.app.local_path.as_deref().and_then(identity) != self.identity
@@ -142,18 +183,37 @@ impl Plan {
             return Err(tr::clean_changed().into());
         }
         ensure_closed(self.identity.as_ref().map(|(_, id)| id.as_str()), &self.app)?;
-        brew_output(&["uninstall", "--cask", &self.app.token])?;
-        finish_removal(&self.extras, |path| {
-            let Some(name) = path.to_str() else {
-                return false;
-            };
-            let url = NSURL::fileURLWithPath(&NSString::from_str(name));
-            NSFileManager::defaultManager()
-                .trashItemAtURL_resultingItemURL_error(&url, None)
-                .is_ok()
-        })?;
+        if self.receipt.is_some() {
+            brew_output(&["uninstall", "--cask", &self.app.token])?;
+            finish_removal(&self.extras, trash)?;
+        } else {
+            let (stamp, _) = self
+                .identity
+                .ok_or_else(|| tr::clean_changed().to_owned())?;
+            trash_bundle(&stamp, trash)?;
+        }
         Ok(format!("{} · {}", tr::remove_done(), self.app.name))
     }
+}
+
+fn trash_bundle(stamp: &FileStamp, move_to_trash: impl FnOnce(&Path) -> bool) -> Result<()> {
+    if !stamp.unchanged() || !stamp.path.is_dir() {
+        return Err(tr::clean_changed().into());
+    }
+    if !move_to_trash(&stamp.path) {
+        return Err(tr::trash_failed().into());
+    }
+    Ok(())
+}
+
+fn trash(path: &Path) -> bool {
+    let Some(name) = path.to_str() else {
+        return false;
+    };
+    let url = NSURL::fileURLWithPath(&NSString::from_str(name));
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, None)
+        .is_ok()
 }
 
 fn finish_removal(extras: &[(FileStamp, u64)], mut trash: impl FnMut(&Path) -> bool) -> Result<()> {
@@ -172,6 +232,46 @@ fn finish_removal(extras: &[(FileStamp, u64)], mut trash: impl FnMut(&Path) -> b
 mod tests {
     use super::*;
     use std::{fs, os::unix::fs::symlink};
+    #[test]
+    fn standalone_removal_is_limited_to_application_roots() {
+        assert!(in_applications(Path::new("/Applications/Example.app")));
+        for path in [
+            "/Applications/a/b.app",
+            "/Applications/a.app/Contents/Helper.app",
+            "/System/Applications/Notes.app",
+            "/tmp/Example.app",
+            "/Applications/document",
+        ] {
+            assert!(!in_applications(Path::new(path)));
+        }
+        for id in [
+            "com.apple.Safari",
+            "COM.APPLE.Finder",
+            "local.hoxim.brewbit",
+            "../other",
+        ] {
+            assert!(!valid_id(id));
+        }
+    }
+
+    #[test]
+    fn trash_only_the_confirmed_bundle_and_refuse_replacements() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let path = root.join("App.app");
+        fs::create_dir(&path).unwrap();
+        let stamp = FileStamp::read(&path).unwrap();
+        assert!(trash_bundle(&stamp, |_| false).is_err());
+        let moved = root.join("FakeTrash");
+        trash_bundle(&stamp, |p| fs::rename(p, &moved).is_ok()).unwrap();
+        assert!(moved.is_dir());
+        fs::create_dir(&path).unwrap();
+        assert!(trash_bundle(&stamp, |_| panic!("changed bundle")).is_err());
+        fs::rename(&path, root.join("Replacement.app")).unwrap();
+        symlink(&moved, &path).unwrap();
+        assert!(trash_bundle(&stamp, |_| panic!("symlink")).is_err());
+    }
+
     #[test]
     fn checks_only_the_selected_cask() {
         let receipt = read_receipt("demo", |args| {
