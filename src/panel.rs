@@ -264,8 +264,13 @@ impl Panel {
                 "exclamationmark.triangle.fill",
                 NSColor::systemOrangeColor(),
             )
-        } else if total > 0 {
+        } else if total > 0 || !d.sources.updates.is_empty() {
             ("arrow.down.circle.fill", NSColor::systemBlueColor())
+        } else if !d.sources.notes.is_empty() {
+            (
+                "exclamationmark.triangle.fill",
+                NSColor::systemOrangeColor(),
+            )
         } else if !d.queue.is_empty() {
             ("pin.circle.fill", NSColor::secondaryLabelColor())
         } else {
@@ -274,7 +279,13 @@ impl Panel {
         // Keep the popover anchor fixed as progress and status symbols change.
         if let Some(b) = status.button(mtm) {
             b.setImagePosition(NSCellImagePosition::ImageOnly);
-            let image = if !d.busy && !d.admin && !d.error && total == 0 && d.queue.is_empty() {
+            let image = if !d.busy
+                && !d.admin
+                && !d.error
+                && total == 0
+                && d.queue.is_empty()
+                && !d.sources.visible()
+            {
                 self.mug.clone().or_else(|| symbol(mark))
             } else {
                 symbol(mark)
@@ -293,7 +304,8 @@ impl Panel {
 
         let history = &d.history.packages;
         let section = |n: usize| if n == 0 { 0. } else { SECTION + ROW * n as f64 };
-        let body = section(d.queue.len()) + section(history.len());
+        let external = d.sources.updates.len() + usize::from(!d.sources.notes.is_empty());
+        let body = section(d.queue.len()) + section(external) + section(history.len());
         let visible = body.min(SECTION + 6. * ROW);
         let show_update = !d.busy && !d.admin && total > 0;
         let header = if d.busy {
@@ -484,6 +496,86 @@ impl Panel {
                 for (p, s) in &d.queue {
                     y -= ROW;
                     row(&list, y, p, *s, browser);
+                }
+            }
+            if external > 0 {
+                y -= SECTION;
+                label(
+                    &list,
+                    rect(13., y, 302., 18.),
+                    tr::sources_title(),
+                    12.,
+                    true,
+                );
+                for (i, u) in d.sources.updates.iter().enumerate() {
+                    y -= ROW;
+                    let workspace = NSWorkspace::sharedWorkspace();
+                    let path = workspace
+                        .URLForApplicationWithBundleIdentifier(&NSString::from_str(&u.bundle))
+                        .and_then(|url| url.path());
+                    if let Some(path) = path {
+                        let image = workspace.iconForFile(&path);
+                        crate::icons::view(&list, rect(11., y + 5., 27., 27.))
+                            .setImage(Some(&image));
+                    } else {
+                        icon(
+                            &list,
+                            rect(14., y + 8., 21., 21.),
+                            "app",
+                            &NSColor::secondaryLabelColor(),
+                        );
+                    }
+                    label(&list, rect(42., y + 17., 177., 17.), &u.name, 12., true);
+                    label(
+                        &list,
+                        rect(42., y + 1., 252., 16.),
+                        &format!("{}  →  {}", u.current, u.latest),
+                        11.,
+                        false,
+                    )
+                    .setTextColor(Some(&NSColor::secondaryLabelColor()));
+                    let provider = label(
+                        &list,
+                        rect(222., y + 17., 78., 17.),
+                        u.provider(),
+                        11.,
+                        false,
+                    );
+                    provider.setAlignment(NSTextAlignment::Right);
+                    provider.setTextColor(Some(&NSColor::secondaryLabelColor()));
+                    let tip = tr::open_source(u.provider());
+                    let button = icon_button(
+                        &list,
+                        target,
+                        rect(303., y + 5., 24., 26.),
+                        "arrow.up.right.square",
+                        &tip,
+                        sel!(openSource:),
+                    );
+                    button.setTag(i as isize);
+                    button.setEnabled(!d.busy);
+                }
+                if !d.sources.notes.is_empty() {
+                    y -= ROW;
+                    let tip = d.sources.notes.join("\n");
+                    let field = label(
+                        &list,
+                        rect(13., y + 10., 283., 18.),
+                        &d.sources.notes[0],
+                        11.,
+                        false,
+                    );
+                    field.setToolTip(Some(&NSString::from_str(&tip)));
+                    field.setTextColor(Some(&NSColor::systemOrangeColor()));
+                    icon_button(
+                        &list,
+                        target,
+                        rect(303., y + 5., 24., 26.),
+                        "gearshape",
+                        &tip,
+                        sel!(updateSources:),
+                    )
+                    .setEnabled(!d.busy);
                 }
             }
             if !history.is_empty() {

@@ -1721,3 +1721,81 @@ message!(
     "Gatekeeper-Prüfung fehlgeschlagen",
     "No supera la comprobación de Gatekeeper"
 );
+
+message!(
+    sources_title,
+    "Other update sources",
+    "Inne źródła aktualizacji",
+    "Weitere Updatequellen",
+    "Otras fuentes de actualizaciones"
+);
+message!(
+    sources_hint,
+    "Monitor additional sources during scheduled checks. Queries go to Apple, app publishers or GitHub. Open the source to update. Apps stay with their current provider.",
+    "Sprawdzaj dodatkowe źródła podczas zaplanowanych kontroli. Zapytania trafiają do Apple, wydawców aplikacji lub GitHuba. Aby zainstalować aktualizację, otwórz jej źródło. Aplikacje pozostają u obecnego dostawcy.",
+    "Weitere Quellen bei geplanten Prüfungen abfragen. Anfragen gehen an Apple, App-Anbieter oder GitHub. Öffne die Quelle zum Aktualisieren. Der Anbieter bleibt unverändert.",
+    "Consulta otras fuentes en las revisiones programadas. Se enviarán solicitudes a Apple, los editores o GitHub. Abre la fuente para actualizar. Se conserva el proveedor actual."
+);
+message!(
+    mas_missing,
+    "App Store · mas is not installed",
+    "App Store · brak narzędzia mas",
+    "App Store · mas fehlt",
+    "App Store · falta mas"
+);
+message!(
+    mas_failed,
+    "App Store · mas check failed",
+    "App Store · błąd sprawdzania przez mas",
+    "App Store · mas-Prüfung fehlgeschlagen",
+    "App Store · error al consultar mas"
+);
+message!(
+    mas_install,
+    "Install mas and enable App Store",
+    "Zainstaluj mas i włącz App Store",
+    "mas installieren und App Store aktivieren",
+    "Instalar mas y activar App Store"
+);
+message!(
+    mas_ready,
+    "mas installed. Click Check to refresh.",
+    "Zainstalowano mas. Kliknij Sprawdź, aby odświeżyć.",
+    "mas installiert. Klicke auf Prüfen.",
+    "mas instalado. Pulsa Comprobar para actualizar."
+);
+message!(
+    sources_check,
+    "Save and check",
+    "Zapisz i sprawdź",
+    "Sichern und prüfen",
+    "Guardar y comprobar"
+);
+message!(
+    sources_scanning,
+    "Checking enabled sources…",
+    "Sprawdzam włączone źródła…",
+    "Aktive Quellen werden geprüft…",
+    "Consultando fuentes activas…"
+);
+message!(
+    sources_partial,
+    "Some sources unavailable",
+    "Niepełne wyniki",
+    "Einige Quellen nicht verfügbar",
+    "Resultados parciales"
+);
+message!(
+    feeds_partial(n, total),
+    "Feeds checked: {} of {}",
+    "Sprawdzone kanały: {} z {}",
+    "Geprüfte Feeds: {} von {}",
+    "Fuentes comprobadas: {} de {}"
+);
+message!(
+    open_source(name),
+    "Open update source · {}",
+    "Otwórz źródło aktualizacji · {}",
+    "Updatequelle öffnen · {}",
+    "Abrir fuente de actualización · {}"
+);

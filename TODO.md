@@ -33,8 +33,8 @@
 - [x] Prioritize security fixes.
 
 ## 0.9.0 — More sources
-- [ ] Integrate Mac App Store via mas and monitor compatible Sparkle and GitHub releases.
-- [ ] Avoid duplicate updates across providers and keep Homebrew migration opt-in.
+- [x] Integrate Mac App Store via mas and monitor compatible Sparkle and GitHub releases.
+- [x] Avoid duplicate updates across providers and keep Homebrew migration opt-in.
 
 ## 1.0.0 — Release quality
 - [ ] Review accessibility, localization, performance, signing, notarization and upgrade reliability.

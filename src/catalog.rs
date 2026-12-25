@@ -118,7 +118,7 @@ pub fn load() -> Result<Library, String> {
     Ok(lib)
 }
 
-fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Library {
+pub(crate) fn build(index: Index, mut installed: HashSet<String>, roots: &[PathBuf]) -> Library {
     let local = local_apps(roots);
     let managed_names: HashSet<_> = installed
         .iter()

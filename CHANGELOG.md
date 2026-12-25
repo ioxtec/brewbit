@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Enable Mac App Store, Sparkle and GitHub Releases monitoring independently. Optionally install mas through Homebrew.
+- Review external updates in a dedicated panel section and open the original source for installation.
+- Prefer Homebrew for packages it manages and keep migration an explicit choice.
+
 ## 0.8.0
 
 - Review Homebrew support status and local signature warnings in Package security.

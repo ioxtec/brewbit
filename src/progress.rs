@@ -17,6 +17,7 @@ pub enum Stage {
 }
 
 pub enum Event {
+    Sources,
     Scanning,
     Queue(Vec<Package>),
     Step(usize, Stage),
@@ -76,6 +77,7 @@ impl History {
 
 #[derive(Default)]
 pub struct Dashboard {
+    pub sources: crate::sources::Report,
     pub installing: Option<String>,
     pub title: String,
     pub subtitle: String,
@@ -104,6 +106,11 @@ impl Dashboard {
 
     pub fn apply(&mut self, event: Event) {
         match event {
+            Event::Sources => {
+                self.running = false;
+                self.title = tr::sources_title().into();
+                self.subtitle = tr::sources_scanning().into();
+            }
             Event::Scanning => self.subtitle = tr::looking().into(),
             Event::Queue(packages) => {
                 self.queue = packages
@@ -194,7 +201,13 @@ impl Dashboard {
         } else if !self.queue.is_empty() {
             tr::pinned_left().into()
         } else {
-            tr::current().into()
+            if !self.sources.updates.is_empty() {
+                tr::pending(self.sources.updates.len())
+            } else if !self.sources.notes.is_empty() {
+                tr::sources_partial().into()
+            } else {
+                tr::current().into()
+            }
         };
         self.subtitle = if let Some(reason) = s.deferred {
             use crate::brew::Wait;

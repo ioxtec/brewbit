@@ -12,6 +12,7 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
 pub enum Task {
+    InstallMas,
     Security(bool),
     Export(std::path::PathBuf),
     Import(std::path::PathBuf),
@@ -31,6 +32,19 @@ pub enum Preview {
 impl Task {
     pub fn run(self) -> Result<Preview> {
         match self {
+            Self::InstallMas => {
+                let start = std::time::Instant::now();
+                let result = cleanup::brew_output(&["install", "--formula", "mas"]);
+                crate::activity::Entry::new(
+                    crate::activity::Kind::Install,
+                    "mas",
+                    "",
+                    start,
+                    result.is_ok(),
+                )
+                .save();
+                result.map(|_| Preview::Finished(tr::mas_ready().into()))
+            }
             Self::Security(online) => Ok(Preview::Security(crate::security::audit(online))),
             Self::Export(path) => crate::migration::export(&path).map(Preview::Finished),
             Self::Import(path) => crate::migration::missing(&path).map(Preview::Packages),

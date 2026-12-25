@@ -33,13 +33,14 @@ use std::{
 
 const CONDITION_RETRY: Duration = Duration::from_secs(60);
 struct Work {
+    sources: Option<crate::sources::Report>,
     retryable: bool,
     check: Option<Result<Summary, String>>,
     library: Result<Library, String>,
     message: String,
 }
 enum Outcome {
-    Standard(Work),
+    Standard(Box<Work>),
     Maintenance(crate::cleanup::Result<cleanup_ui::Preview>, bool),
 }
 type Worker = JoinHandle<Outcome>;
@@ -195,6 +196,31 @@ define_class!(
         fn open_terminal(&self, _sender: &AnyObject) {
             self.ivars().panel.close();
             settings::open_terminal(self.mtm());
+        }
+
+        #[unsafe(method(updateSources:))]
+        fn sources(&self,_sender:&AnyObject) {
+            let state=self.ivars();
+            state.panel.close();
+            if state.worker.borrow().is_some(){return;}
+            let report=state.dashboard.borrow().sources.clone();
+            match crate::sources::ui::choose(self.mtm(),&report) {
+                Some(crate::sources::ui::Choice::Check)=>self.start(Trigger::Preview),
+                Some(crate::sources::ui::Choice::InstallMas)=>self.maintenance(Task::InstallMas),
+                None=>{}
+            }
+        }
+
+        #[unsafe(method(openSource:))]
+        fn open_source(&self,sender:&NSButton) {
+            let state=self.ivars();
+            state.panel.close();
+            let update=state.dashboard.borrow().sources.updates.get(sender.tag() as usize).cloned();
+            if let Some(update)=update && !update.open(){
+                let alert=objc2_app_kit::NSAlert::new(self.mtm());
+                alert.setMessageText(&NSString::from_str(tr::cannot_open()));
+                alert.runModal();
+            }
         }
 
         #[unsafe(method(packageSecurity:))]
@@ -361,7 +387,7 @@ impl Controller {
         let (refresh, title) = match &task {
             Task::Security(online) => (*online, tr::sec_scanning()),
             Task::Export(_) | Task::Import(_) => (false, tr::migration()),
-            Task::Restore(_) => (true, tr::installing()),
+            Task::Restore(_) | Task::InstallMas => (true, tr::installing()),
             Task::Remove(_) | Task::Clean(_) => (true, tr::cleaning()),
             _ => (false, tr::scanning_clean()),
         };
@@ -434,12 +460,13 @@ impl Controller {
             let message = app
                 .map(|a| catalog::install(&a).unwrap_or_else(|e| e))
                 .unwrap_or_default();
-            Outcome::Standard(Work {
+            Outcome::Standard(Box::new(Work {
+                sources: None,
                 retryable: false,
                 check: None,
                 library: catalog::load(),
                 message,
-            })
+            }))
         })));
         self.schedule(Duration::from_millis(400));
     }
@@ -476,12 +503,28 @@ impl Controller {
             {
                 message = e;
             }
-            Outcome::Standard(Work {
+            let library = catalog::load();
+            let sources = if matches!(trigger, Trigger::Scheduled | Trigger::Preview) {
+                let options = crate::sources::Options::load();
+                if options.enabled() {
+                    let _ = tx.send(Event::Sources);
+                    Some(match &library {
+                        Ok(lib) => crate::sources::scan(lib, options),
+                        Err(_) => crate::sources::Report::unavailable(),
+                    })
+                } else {
+                    Some(Default::default())
+                }
+            } else {
+                None
+            };
+            Outcome::Standard(Box::new(Work {
+                sources,
                 check: Some(check),
                 retryable,
-                library: catalog::load(),
+                library,
                 message,
-            })
+            }))
         })));
         self.schedule(Duration::from_millis(250));
     }
@@ -497,6 +540,7 @@ impl Controller {
                 && !d.error
                 && !d.admin
                 && d.queue.is_empty()
+                && !d.sources.visible()
                 && !s.updater.has_update()
         };
         s.status.setVisible(!hide);
@@ -595,11 +639,12 @@ impl Controller {
             Some(true) => {}
         }
         let result = match state.worker.take().unwrap().join() {
-            Ok(Outcome::Standard(result)) => result,
+            Ok(Outcome::Standard(result)) => *result,
             Ok(Outcome::Maintenance(result, refresh)) => {
                 return self.finish_maintenance(result, refresh);
             }
             Err(_) => Work {
+                sources: None,
                 retryable: false,
                 check: Some(Err(tr::worker_error().into())),
                 library: Err(tr::catalog_error().into()),
@@ -618,8 +663,12 @@ impl Controller {
                     .collect(),
             );
         }
+        if let Some(sources) = result.sources {
+            state.dashboard.borrow_mut().sources = sources;
+        }
         match result.library {
             Ok(data) => {
+                state.dashboard.borrow_mut().sources.exclude_managed(&data);
                 browser.library.replace(data);
                 browser.update(false, &result.message);
             }
@@ -741,6 +790,7 @@ impl Controller {
             menu.addItem(&item);
         };
         add(tr::search_apps(), Some(sel!(browseApps:)), true);
+        add(tr::sources_title(), Some(sel!(updateSources:)), !busy);
         add(tr::sec_title(), Some(sel!(packageSecurity:)), !busy);
         add(tr::activity_title(), Some(sel!(showActivity:)), true);
         add("Smart Clean…", Some(sel!(smartClean:)), !busy);

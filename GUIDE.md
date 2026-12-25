@@ -80,6 +80,18 @@ from explicit requirements or download naming, not a complete list of all
 architectures offered by the publisher. Online metadata is for display only.
 Install and adoption still require confirmation and use Homebrew.
 
+## Other update sources
+
+Choose **More → Other update sources** to opt into individual providers. All three are initially off. **Save and check** applies the selection and runs a preview. Scheduled checks and the **Check** button refresh the list. Enabled checks may contact Apple, application publishers and GitHub. Results stay in memory.
+
+- **Mac App Store** uses [mas](https://github.com/mas-cli/mas) with `outdated --json`. A separate button installs the mas formula via Homebrew and enables this provider. Click **Check** afterwards. Use a recent mas with JSON support. The arrow opens the app’s store listing.
+- **Sparkle** reads public HTTPS feeds from SUFeedURL in application bundles. It compares stable numeric versions, respects macOS release bounds and skips named channels. A build number alone is considered only when it is dotted and the installed build matches the display version. The arrow launches the local app so you can use its own updater.
+- **GitHub Releases** uses a unique repository match from the signed Homebrew catalog. The arrow opens the project's latest release page. Check platform and architecture there before downloading.
+
+Brewbit looks for top-level bundles in /Applications and ~/Applications. Recognized Homebrew installations take precedence. Store receipts exclude apps from feed checks. Sparkle takes precedence over GitHub when both are enabled and the feed can be read. The panel groups these updates separately. **Update Now** remains scoped to Homebrew. External feed data never authorizes downloads, execution or migration. Brewbit's own Sparkle updater is independent.
+
+Coverage is best effort. Ambiguous apps, feeds requiring authentication, redirects, IPv6-only feeds and unsupported version formats can be missed. Source errors and partial feed coverage appear in the panel. Checks use direct HTTPS connections and may fail on proxy-only networks.
+
 ## Package security
 
 Choose **More → Package security → Without OSV** to review Homebrew deprecations, disabled packages and explicit upstream maintenance notices. Brewbit checks local signatures with Apple's `codesign --verify --strict --deep` for casks it can match to a single application in /Applications or ~/Applications using the signed Homebrew catalog. The coverage count excludes unmapped casks, ambiguous paths, symlinks and timeouts. This check does not establish notarization or detect malware. File metadata or local changes can cause warnings. The report never edits applications.
