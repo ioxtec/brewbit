@@ -299,9 +299,11 @@ pub fn scan(lib: &Library, options: Options) -> Report {
         .into_iter()
         .filter(|c| options.sparkle && c.feed.is_some() || options.github && c.repo.is_some())
         .collect();
+    let mut missed = Vec::new();
     let start = Instant::now();
-    for batch in enabled.chunks(4) {
+    for (offset, batch) in enabled.chunks(4).enumerate() {
         if start.elapsed() > Duration::from_secs(30) {
+            missed.extend(&enabled[offset * 4..]);
             break;
         }
         std::thread::scope(|scope| {
@@ -321,11 +323,29 @@ pub fn scan(lib: &Library, options: Options) -> Report {
                             source,
                         });
                     }
+                } else {
+                    missed.push(app);
                 }
             }
         });
     }
-    if report.checked < enabled.len() {
+    for app in missed.iter().take(5) {
+        let provider = match (
+            options.sparkle && app.feed.is_some(),
+            options.github && app.repo.is_some(),
+        ) {
+            (true, true) => "Sparkle / GitHub",
+            (true, false) => "Sparkle",
+            _ => "GitHub",
+        };
+        report.notes.push(format!(
+            "{} · {} · {}",
+            app.name,
+            provider,
+            tr::check_failed()
+        ));
+    }
+    if !missed.is_empty() {
         report
             .notes
             .push(tr::feeds_partial(report.checked, enabled.len()));

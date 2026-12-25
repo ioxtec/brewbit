@@ -2,6 +2,7 @@
 use std::{
     net::{IpAddr, ToSocketAddrs},
     process::Command,
+    time::{Duration, Instant},
 };
 
 fn version(text: &str) -> Option<Vec<u64>> {
@@ -127,7 +128,54 @@ fn host(url: &str) -> Option<&str> {
     Some(host)
 }
 
+// GitHub's latest asset URL redirects to a tagged release and then to a CDN.
+// Never let curl follow a redirect without validating and pinning the next host.
+fn asset_redirect(from: &str, to: &str) -> bool {
+    if host(from) != Some("github.com") {
+        return false;
+    }
+    let Some(repo) = crate::discovery::repo(from) else {
+        return false;
+    };
+    let root = format!("https://github.com/{repo}/releases/");
+    let Some(path) = from.strip_prefix(&root) else {
+        return false;
+    };
+    if let Some(asset) = path.strip_prefix("latest/download/") {
+        return host(to) == Some("github.com")
+            && to
+                .strip_prefix(&format!("{root}download/"))
+                .and_then(|v| v.split_once('/'))
+                .is_some_and(|(tag, file)| !tag.is_empty() && file == asset);
+    }
+    path.starts_with("download/")
+        && host(to) == Some("release-assets.githubusercontent.com")
+        && to.starts_with(
+            "https://release-assets.githubusercontent.com/github-production-release-asset/",
+        )
+}
+
 fn fetch(url: &str) -> Option<Vec<u8>> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut current = url.to_owned();
+    for _ in 0..3 {
+        let output = request(&current, deadline)?;
+        let split = output.iter().rposition(|b| *b == b'\n')?;
+        let (status, next) = std::str::from_utf8(&output[split + 1..])
+            .ok()?
+            .split_once('\t')?;
+        match status {
+            "200" if split <= 1048576 => return Some(output[..split].to_vec()),
+            "301" | "302" | "303" | "307" | "308" if asset_redirect(&current, next) => {
+                current = next.to_owned()
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn request(url: &str, deadline: Instant) -> Option<Vec<u8>> {
     let domain = host(url)?;
     let address = (domain, 443)
         .to_socket_addrs()
@@ -150,6 +198,10 @@ fn fetch(url: &str) -> Option<Vec<u8>> {
             }
             _ => None,
         })?;
+    let remaining = deadline.checked_duration_since(Instant::now())?;
+    if remaining.as_millis() == 0 {
+        return None;
+    }
     let result = Command::new("/usr/bin/curl")
         .args([
             "-q",
@@ -161,17 +213,19 @@ fn fetch(url: &str) -> Option<Vec<u8>> {
             "--resolve",
             &format!("{domain}:443:{address}"),
             "--max-time",
-            "5",
+            &format!("{:.3}", remaining.as_secs_f64()),
+            "--write-out",
+            "\n%{http_code}\t%{redirect_url}",
             "--max-filesize",
             "1048576",
             "--user-agent",
-            "Brewbit/0.9",
+            concat!("Brewbit/", env!("CARGO_PKG_VERSION")),
             "--",
             url,
         ])
         .output()
         .ok()?;
-    (result.status.success() && result.stdout.len() <= 1048576).then_some(result.stdout)
+    result.status.success().then_some(result.stdout)
 }
 
 pub fn appcast(url: &str, system: &str, same_build: bool) -> Option<String> {
@@ -250,6 +304,28 @@ mod tests {
         assert!(sparkle("<rss>", "15", false).is_none());
     }
     #[test]
+    fn only_follow_matching_release_assets() {
+        let latest = "https://github.com/org/app/releases/latest/download/appcast.xml";
+        let tagged = "https://github.com/org/app/releases/download/v1.2/appcast.xml";
+        let cdn = "https://release-assets.githubusercontent.com/github-production-release-asset/42/x?token=abc";
+        assert!(asset_redirect(latest, tagged));
+        assert!(asset_redirect(tagged, cdn));
+        for other in [
+            tagged.replace("org/app", "org/other"),
+            tagged.replace("appcast.xml", "other"),
+            "https://127.0.0.1/x".into(),
+            "http://example.org/".into(),
+        ] {
+            assert!(!asset_redirect(latest, &other));
+        }
+        assert!(!asset_redirect(
+            tagged,
+            &cdn.replace(".com/", ".com.example.org/")
+        ));
+        assert!(!asset_redirect(cdn, tagged));
+    }
+
+    #[test]
     fn rejects_local_and_ambiguous_urls() {
         for url in [
             "file:///tmp/x",
@@ -267,10 +343,18 @@ mod tests {
 
 #[cfg(test)]
 #[test]
-#[ignore = "uses the public iTerm2 and mas release endpoints"]
+#[ignore = "uses the public iTerm2, Watra and mas release endpoints"]
 fn public_feeds() {
     let sparkle = appcast("https://iterm2.com/appcasts/final_modern.xml", "15.0", true);
     let github = release("mas-cli/mas");
     println!("Sparkle {sparkle:?}, GitHub {github:?}");
     assert!(sparkle.is_some() && github.is_some());
+    assert!(
+        appcast(
+            "https://github.com/ioxtec/watra-browser/releases/latest/download/appcast.xml",
+            "15.0",
+            false
+        )
+        .is_some()
+    );
 }
