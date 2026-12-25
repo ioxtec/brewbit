@@ -18,6 +18,8 @@ mod panel;
 mod platform;
 mod policy;
 mod progress;
+mod security;
+mod security_ui;
 mod settings;
 mod tool_icons;
 mod uninstall;

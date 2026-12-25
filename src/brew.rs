@@ -25,7 +25,9 @@ pub struct Package {
     pub name: String,
     #[serde(skip)]
     pub waiting_for: Vec<String>,
-    installed_versions: Vec<String>,
+    pub(crate) installed_versions: Vec<String>,
+    #[serde(skip)]
+    pub security: u8,
     pub current_version: String,
     #[serde(default)]
     pinned: bool,
@@ -120,6 +122,7 @@ pub enum Trigger {
 
 #[derive(Clone, Copy)]
 struct Plan {
+    security: bool,
     is_running: fn(&[String]) -> bool,
     trigger: Trigger,
     prefs: Preferences,
@@ -281,7 +284,10 @@ fn cycle_with_index(
     }
     send(Event::Scanning);
     let data = load_index();
-    let before = scan(plan, data.as_ref(), &mut run)?;
+    let mut before = scan(plan, data.as_ref(), &mut run)?;
+    if plan.security {
+        crate::security::prioritize(&mut before, plan.trigger != Trigger::Verify);
+    }
     let available = before.iter().any(Package::eligible);
     let action = plan.action(idle);
     if action != Action::Install || !available {
@@ -337,6 +343,9 @@ fn cycle_with_index(
     let failed = !installer_errors.is_empty();
     send(Event::Verifying);
     let mut remaining = scan(plan, data.as_ref(), &mut run)?;
+    if plan.security {
+        crate::security::prioritize(&mut remaining, false);
+    }
     for item in remaining.iter_mut().filter(|p| p.cask) {
         if let Some(names) = waiting.get(&item.name) {
             item.waiting_for = names.clone();
@@ -465,6 +474,7 @@ pub fn check(
         Plan {
             trigger,
             prefs,
+            security: true,
             is_running: crate::policy::running,
         },
         platform::idle,
@@ -529,12 +539,13 @@ pub fn check(
 pub fn terminal() -> Result<()> {
     use std::process::Stdio;
     let plan = Plan {
+        security: true,
         is_running: crate::policy::running,
         trigger: Trigger::Manual,
         prefs: Preferences::load(),
     };
     let index = SignedIndex::load().ok();
-    let packages = scan(plan, index.as_ref(), &mut |args| {
+    let mut packages = scan(plan, index.as_ref(), &mut |args| {
         let out = command()?
             .args(args)
             .stderr(Stdio::inherit())
@@ -545,6 +556,7 @@ pub fn terminal() -> Result<()> {
         }
         Ok(out.stdout)
     })?;
+    crate::security::prioritize(&mut packages, true);
     let mut failed = false;
     for p in packages.iter().filter(|p| p.eligible()) {
         if p.name.starts_with('-') || p.name.is_empty() {
@@ -585,6 +597,7 @@ mod tests {
     }
     fn scheduled() -> Plan {
         Plan {
+            security: false,
             is_running: |_| false,
             trigger: Trigger::Scheduled,
             prefs: Preferences {

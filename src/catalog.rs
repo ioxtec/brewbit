@@ -75,7 +75,7 @@ pub struct Library {
     pub installed: usize,
 }
 
-fn local_apps(roots: &[PathBuf]) -> HashMap<String, Vec<PathBuf>> {
+pub(crate) fn local_apps(roots: &[PathBuf]) -> HashMap<String, Vec<PathBuf>> {
     let mut found: HashMap<String, Vec<PathBuf>> = HashMap::new();
     for dir in roots {
         for entry in fs::read_dir(dir).into_iter().flatten().flatten() {

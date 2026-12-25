@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Review Homebrew support status and local signature warnings in Package security.
+- Optionally check formulae against OSV, see advisory IDs and known fixed versions, and prioritize affected packages without overriding update rules.
+- Display partial scan coverage and distinguish unavailable trust services from individual signature failures.
+
 ## 0.7.0
 
 - Open History and statistics from the menu to review 30 days of package activity, versions, durations, failures and estimated space reclaimed.

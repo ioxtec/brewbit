@@ -1558,3 +1558,166 @@ message!(
     "Homebrew-Prüfung",
     "Comprobación de Homebrew"
 );
+
+message!(
+    sec_title,
+    "Package security",
+    "Bezpieczeństwo pakietów",
+    "Paketsicherheit",
+    "Seguridad de paquetes"
+);
+message!(
+    sec_scanning,
+    "Checking package security…",
+    "Sprawdzam bezpieczeństwo pakietów…",
+    "Prüfe Paketsicherheit…",
+    "Comprobando seguridad…"
+);
+message!(
+    sec_hint,
+    "Check Homebrew support status and local app signatures. OSV also checks formulae for known vulnerabilities. Homebrew may send package identifiers and versions to OSV. A valid signature does not guarantee safety.",
+    "Sprawdź status wsparcia w Homebrew i podpisy lokalnych aplikacji. OSV dodatkowo sprawdza znane podatności formuł. Homebrew może przekazać OSV identyfikatory i wersje pakietów. Poprawny podpis nie gwarantuje bezpieczeństwa.",
+    "Prüfe den Homebrew-Supportstatus und lokale App-Signaturen. OSV prüft bekannte Schwachstellen von Formeln. Homebrew kann Paketkennungen und Versionen an OSV senden. Eine gültige Signatur garantiert keine Sicherheit.",
+    "Comprueba el soporte en Homebrew y las firmas locales. OSV también busca vulnerabilidades conocidas en fórmulas. Homebrew puede enviar identificadores y versiones a OSV. Una firma válida no garantiza la seguridad."
+);
+message!(
+    sec_auto,
+    "Check OSV automatically before formula updates",
+    "Automatycznie sprawdzaj OSV przed aktualizacjami formuł",
+    "OSV vor Formel-Updates automatisch prüfen",
+    "Consultar OSV antes de actualizar fórmulas"
+);
+message!(
+    sec_online,
+    "Include OSV",
+    "Sprawdź z OSV",
+    "Mit OSV",
+    "Incluir OSV"
+);
+message!(sec_local, "Without OSV", "Bez OSV", "Ohne OSV", "Sin OSV");
+message!(
+    sec_disabled,
+    "Disabled by Homebrew",
+    "Wyłączony w Homebrew",
+    "Von Homebrew deaktiviert",
+    "Deshabilitado por Homebrew"
+);
+message!(
+    sec_deprecated,
+    "Deprecated",
+    "Wycofywany",
+    "Veraltet",
+    "Obsoleto"
+);
+message!(
+    sec_abandoned,
+    "No longer maintained",
+    "Projekt nie jest już rozwijany",
+    "Nicht mehr gepflegt",
+    "Sin mantenimiento"
+);
+message!(
+    sec_signature,
+    "Signature missing or verification failed",
+    "Brak podpisu lub błąd weryfikacji podpisu",
+    "Signatur fehlt oder Prüfung fehlgeschlagen",
+    "Firma ausente o verificación fallida"
+);
+message!(
+    sec_signatures(n, m),
+    "App signatures checked: {} of {} casks",
+    "Sprawdzone podpisy aplikacji: {} z {} pakietów cask",
+    "App-Signaturen geprüft: {} von {} Casks",
+    "Firmas comprobadas: {} de {} casks"
+);
+message!(
+    sec_checked(n),
+    "OSV · Formulae checked: {}",
+    "OSV · Sprawdzone formuły: {}",
+    "OSV · Geprüfte Formeln: {}",
+    "OSV · Fórmulas comprobadas: {}"
+);
+message!(
+    sec_partial,
+    "Incomplete OSV coverage",
+    "OSV nie objęło wszystkich formuł",
+    "Unvollständige OSV-Abdeckung",
+    "Cobertura OSV parcial"
+);
+message!(
+    sec_fixed,
+    "Fixed in",
+    "Poprawka w",
+    "Behoben in",
+    "Corregido en"
+);
+message!(
+    sec_support(n),
+    "Support status checked: {} packages",
+    "Sprawdzono status wsparcia pakietów: {}",
+    "Supportstatus geprüft: {} Pakete",
+    "Soporte comprobado: {} paquetes"
+);
+message!(
+    sec_unavailable,
+    "OSV unavailable · Check Homebrew and network",
+    "OSV niedostępne · Sprawdź Homebrew i sieć",
+    "OSV nicht verfügbar · Homebrew und Netzwerk prüfen",
+    "OSV no disponible · Comprueba Homebrew y la red"
+);
+message!(
+    sec_no_inventory,
+    "Support and signatures unavailable",
+    "Nie udało się sprawdzić wsparcia ani podpisów",
+    "Support und Signaturen nicht geprüft",
+    "Soporte y firmas no disponibles"
+);
+message!(
+    sec_offline,
+    "OSV not queried",
+    "Pominięto sprawdzanie OSV",
+    "OSV nicht abgefragt",
+    "OSV no consultado"
+);
+message!(
+    sec_empty,
+    "No warnings from completed checks.",
+    "Zakończone kontrole nie zwróciły ostrzeżeń.",
+    "Keine Warnungen bei abgeschlossenen Prüfungen.",
+    "Sin avisos en las comprobaciones completadas."
+);
+message!(
+    sec_priority,
+    "OSV advisory · priority update",
+    "Ostrzeżenie OSV · aktualizacja priorytetowa",
+    "OSV-Warnung · Prioritätsupdate",
+    "Aviso OSV · actualización prioritaria"
+);
+message!(
+    sec_no_trust,
+    "System signature check unavailable",
+    "Systemowa weryfikacja podpisów niedostępna",
+    "Systemsignaturprüfung nicht verfügbar",
+    "Verificación de firmas no disponible"
+);
+message!(
+    sec_metadata,
+    "Signature check · unexpected file metadata",
+    "Weryfikacja podpisu · niedozwolone metadane plików",
+    "Signaturprüfung · unerwartete Dateimetadaten",
+    "Firma · metadatos de archivo inesperados"
+);
+message!(
+    sec_resource,
+    "Signature check · missing or invalid sealed resource",
+    "Weryfikacja podpisu · brak lub błąd chronionego zasobu",
+    "Signaturprüfung · geschützte Ressource fehlt oder ist ungültig",
+    "Firma · recurso protegido ausente o no válido"
+);
+message!(
+    sec_gatekeeper,
+    "Fails Gatekeeper check",
+    "Nie przechodzi kontroli Gatekeepera",
+    "Gatekeeper-Prüfung fehlgeschlagen",
+    "No supera la comprobación de Gatekeeper"
+);

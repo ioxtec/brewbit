@@ -197,6 +197,14 @@ define_class!(
             settings::open_terminal(self.mtm());
         }
 
+        #[unsafe(method(packageSecurity:))]
+        fn package_security(&self,_sender:&AnyObject) {
+            self.ivars().panel.close();
+            if let Some(online)=crate::security_ui::choose(self.mtm()) {
+                self.maintenance(Task::Security(online));
+            }
+        }
+
         #[unsafe(method(showActivity:))]
         fn show_activity(&self,_sender:&AnyObject) {
             self.ivars().panel.close();
@@ -351,6 +359,7 @@ impl Controller {
         }
         state.panel.close();
         let (refresh, title) = match &task {
+            Task::Security(online) => (*online, tr::sec_scanning()),
             Task::Export(_) | Task::Import(_) => (false, tr::migration()),
             Task::Restore(_) => (true, tr::installing()),
             Task::Remove(_) | Task::Clean(_) => (true, tr::cleaning()),
@@ -732,6 +741,7 @@ impl Controller {
             menu.addItem(&item);
         };
         add(tr::search_apps(), Some(sel!(browseApps:)), true);
+        add(tr::sec_title(), Some(sel!(packageSecurity:)), !busy);
         add(tr::activity_title(), Some(sel!(showActivity:)), true);
         add("Smart Clean…", Some(sel!(smartClean:)), !busy);
         let suggestions = self.browser().library.borrow().suggestions;

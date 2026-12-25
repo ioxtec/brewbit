@@ -12,6 +12,7 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
 pub enum Task {
+    Security(bool),
     Export(std::path::PathBuf),
     Import(std::path::PathBuf),
     Restore(Vec<crate::migration::Package>),
@@ -21,6 +22,7 @@ pub enum Task {
     Remove(uninstall::Plan),
 }
 pub enum Preview {
+    Security(crate::security::Report),
     Packages(Vec<crate::migration::Package>),
     Groups(Vec<Group>),
     App(Box<uninstall::Plan>),
@@ -29,6 +31,7 @@ pub enum Preview {
 impl Task {
     pub fn run(self) -> Result<Preview> {
         match self {
+            Self::Security(online) => Ok(Preview::Security(crate::security::audit(online))),
             Self::Export(path) => crate::migration::export(&path).map(Preview::Finished),
             Self::Import(path) => crate::migration::missing(&path).map(Preview::Packages),
             Self::Restore(packages) => crate::migration::restore(packages).map(Preview::Finished),
@@ -69,7 +72,7 @@ fn confirm(alert: &NSAlert) -> bool {
     action.setHasDestructiveAction(true);
     alert.runModal() == NSAlertFirstButtonReturn + 1
 }
-fn list(mtm: MainThreadMarker, rows: &[String]) -> Retained<NSScrollView> {
+pub(crate) fn list(mtm: MainThreadMarker, rows: &[String]) -> Retained<NSScrollView> {
     let height = (rows.len() as f64 * 26. + 10.).max(40.);
     let scroll = NSScrollView::initWithFrame(
         NSScrollView::alloc(mtm),
@@ -204,6 +207,10 @@ fn uninstall_dialog(mtm: MainThreadMarker, mut plan: uninstall::Plan) -> Option<
 pub fn present(mtm: MainThreadMarker, result: Result<Preview>) -> Option<Task> {
     NSApplication::sharedApplication(mtm).activate();
     match result {
+        Ok(Preview::Security(report)) => {
+            crate::security_ui::show(mtm, report);
+            None
+        }
         Ok(Preview::Packages(packages)) => crate::migration_ui::select(mtm, packages),
         Ok(Preview::Groups(groups)) => smart_clean(mtm, groups),
         Ok(Preview::App(plan)) => uninstall_dialog(mtm, *plan),

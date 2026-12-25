@@ -112,8 +112,31 @@ fn row(parent: &NSView, y: f64, p: &Package, stage: Stage, browser: &Browser) {
         );
     }
     let name = app.map(|a| a.name.as_str()).unwrap_or(&p.name);
-    let text = label(parent, rect(42., y + 17., 181., 17.), name, 12., true);
-    text.setToolTip(Some(&NSString::from_str(&p.name)));
+    let security = p.security > 0 && stage != Stage::Updated;
+    let offset = if security {
+        icon(
+            parent,
+            rect(42., y + 18., 13., 14.),
+            "exclamationmark.shield.fill",
+            &NSColor::systemOrangeColor(),
+        );
+        16.
+    } else {
+        0.
+    };
+    let text = label(
+        parent,
+        rect(42. + offset, y + 17., 181. - offset, 17.),
+        name,
+        12.,
+        true,
+    );
+    let hint = if security {
+        format!("{} · {}", p.name, tr::sec_priority())
+    } else {
+        p.name.clone()
+    };
+    text.setToolTip(Some(&NSString::from_str(&hint)));
     label(
         parent,
         rect(42., y + 1., 258., 16.),

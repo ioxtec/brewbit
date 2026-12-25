@@ -80,6 +80,14 @@ from explicit requirements or download naming, not a complete list of all
 architectures offered by the publisher. Online metadata is for display only.
 Install and adoption still require confirmation and use Homebrew.
 
+## Package security
+
+Choose **More → Package security → Without OSV** to review Homebrew deprecations, disabled packages and explicit upstream maintenance notices. Brewbit checks local signatures with Apple's `codesign --verify --strict --deep` for casks it can match to a single application in /Applications or ~/Applications using the signed Homebrew catalog. The coverage count excludes unmapped casks, ambiguous paths, symlinks and timeouts. This check does not establish notarization or detect malware. File metadata or local changes can cause warnings. The report never edits applications.
+
+**Include OSV** runs [Homebrew's vulns command](https://docs.brew.sh/Manpage#vulns-options-formula) for installed formulae only. Queries may disclose package identifiers and versions to OSV. A missing command, timeout or incomplete report limits coverage. Brewbit ignores findings for already patched issues and excludes uncertain installed versions without an SBOM.
+
+Automatic OSV queries are off by default. Change the checkbox in Package security and confirm either scan to save it. When enabled, Brewbit requests a report when it finds outdated formulae. Reports are reused in memory for up to six hours, including a manual report. A failed query leaves ordinary upgrades available. The orange shield identifies matching advisories. Exact known fix targets come first, then other affected formulae, ordered by severity within each group. This changes ordering only. Pins, skip rules, running applications and scheduling restrictions still apply. A newer version may leave some advisories unresolved. Run a fresh scan to check.
+
 ## History and statistics
 
 Open **More → History and statistics** for a rolling 30-day view. **Failures** filters the list while the four totals still describe the entire period. The most recent operation appears first. Hover over truncated labels to read the full text.

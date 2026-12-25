@@ -29,8 +29,8 @@
 - [x] Record versions, durations, failures and reclaimed space. Summarize the last 30 days.
 
 ## 0.8.0 — Security
-- [ ] Flag known vulnerabilities, abandoned, deprecated or disabled packages and signature issues.
-- [ ] Prioritize security fixes.
+- [x] Flag known vulnerabilities, abandoned, deprecated or disabled packages and signature issues.
+- [x] Prioritize security fixes.
 
 ## 0.9.0 — More sources
 - [ ] Integrate Mac App Store via mas and monitor compatible Sparkle and GitHub releases.
