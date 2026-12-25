@@ -188,6 +188,7 @@ impl Browser {
         let heading = label(&view, frame(24., 543., 380., 32.), true, 21.);
         let search =
             NSSearchField::initWithFrame(NSSearchField::alloc(mtm), frame(24., 502., 638., 29.));
+        search.setAccessibilityLabel(Some(&NSString::from_str(tr::search_hint())));
         search.setPlaceholderString(Some(&NSString::from_str(tr::search_hint())));
         search.setSendsSearchStringImmediately(true);
         unsafe {
@@ -442,6 +443,12 @@ impl Browser {
         self.message.setToolTip(Some(&self.message.stringValue()));
     }
 
+    pub fn progress(&self, message: &str) {
+        let text = NSString::from_str(message);
+        self.message.setStringValue(&text);
+        self.message.setToolTip(Some(&text));
+    }
+
     pub fn update(&self, busy: bool, message: &str) {
         self.back();
         self.busy.set(busy);
@@ -451,7 +458,9 @@ impl Browser {
             self.message.setStringValue(&NSString::from_str(message));
         }
         self.message.setToolTip(Some(&self.message.stringValue()));
-        self.draw(false);
+        if self.window.isVisible() {
+            self.draw(false);
+        }
     }
 
     fn draw(&self, reset: bool) {
@@ -550,6 +559,9 @@ impl Browser {
                 app.token, app.version, app.homepage
             )));
             row.info.setToolTip(Some(&row.info.stringValue()));
+            let details = NSString::from_str(&format!("{} · {}", tr::app_info(), app.name));
+            row.details.setAccessibilityLabel(Some(&details));
+            row.details.setToolTip(Some(&details));
             row.details.setTag(id as isize);
             if self.section.get() == 4
                 && let Some(version) = self.updates.borrow().get(&app.token)
@@ -576,6 +588,12 @@ impl Browser {
                 Status::Adopt => tr::adopt_button(),
                 Status::Local => tr::local(),
             }));
+            row.action
+                .setAccessibilityLabel(Some(&NSString::from_str(&format!(
+                    "{} · {}",
+                    row.action.title(),
+                    app.name
+                ))));
             row.action.setEnabled(
                 !self.busy.get() && matches!(app.status, Status::Available | Status::Adopt),
             );

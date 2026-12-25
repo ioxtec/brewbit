@@ -16,6 +16,9 @@ macOS 14 or later · Homebrew · English, Polish, German and Spanish
 
 ## Know what changed
 
+Brewbit 1.0 adds security warnings, update history and optional monitoring for Mac App Store, Sparkle and GitHub updates.
+
+
 Open Brewbit from the menu bar to see which packages are waiting, which are downloading and which have finished. The last verified updates stay visible after a restart, with the old and new versions side by side.
 
 ## Choose a quiet moment

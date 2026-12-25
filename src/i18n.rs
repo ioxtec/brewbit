@@ -649,10 +649,10 @@ message!(
 );
 message!(
     now_tip,
-    "Download and install updates without waiting for inactivity",
-    "Pobierz i zainstaluj dostępne aktualizacje bez czekania na bezczynność",
-    "Updates sofort laden und installieren",
-    "Descargar e instalar sin esperar a que el Mac esté inactivo"
+    "Install Homebrew updates now",
+    "Zainstaluj teraz aktualizacje Homebrew",
+    "Homebrew-Updates jetzt installieren",
+    "Instalar ahora las actualizaciones de Homebrew"
 );
 message!(
     progress(done, total),
@@ -1798,4 +1798,19 @@ message!(
     "Otwórz źródło aktualizacji · {}",
     "Updatequelle öffnen · {}",
     "Abrir fuente de actualización · {}"
+);
+
+message!(
+    window_start,
+    "Installation start time",
+    "Początek okna instalacji",
+    "Beginn des Installationszeitraums",
+    "Inicio del periodo de instalación"
+);
+message!(
+    window_end,
+    "Installation end time",
+    "Koniec okna instalacji",
+    "Ende des Installationszeitraums",
+    "Fin del periodo de instalación"
 );

@@ -66,5 +66,9 @@ fn main() {
         }
         return;
     }
-    menu::run(std::env::args().any(|arg| arg == "--verify"));
+    let interface_only = std::env::args().any(|arg| arg == "--verify-ui");
+    menu::run(
+        interface_only || std::env::args().any(|arg| arg == "--verify"),
+        interface_only,
+    );
 }

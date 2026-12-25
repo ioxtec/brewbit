@@ -1,4 +1,5 @@
 """Generate release notes and print the bundle version from the repository root."""
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -40,8 +41,9 @@ def main():
     notes += "\n\n**macOS 14+ · Apple Silicon · Homebrew**\n\n"
     notes += "Ad hoc signature only. The optional installer packages are unsigned. "
     notes += "This build is not notarized and Gatekeeper may block it.\n"
-    Path("dist").mkdir(exist_ok=True)
-    Path("dist/RELEASE_NOTES.md").write_text(notes)
+    directory = Path(os.environ.get("BREWBIT_DIST", "dist"))
+    directory.mkdir(exist_ok=True)
+    (directory / "RELEASE_NOTES.md").write_text(notes)
     print(version)
 
 

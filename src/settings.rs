@@ -5,8 +5,8 @@ use crate::{
 };
 use objc2::{MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSButton, NSPopUpButton, NSTabView,
-    NSTabViewItem, NSTextField, NSView,
+    NSAccessibility, NSAlert, NSAlertFirstButtonReturn, NSApplication, NSButton, NSPopUpButton,
+    NSTabView, NSTabViewItem, NSTextField, NSView,
 };
 use objc2_foundation::{
     MainThreadMarker, NSPoint, NSRect, NSSize, NSString, NSUserDefaults, ns_string,
@@ -124,6 +124,11 @@ impl Dialog {
             button
         });
         for (i, t) in times.iter().enumerate() {
+            t.setAccessibilityLabel(Some(&NSString::from_str(if i == 0 {
+                tr::window_start()
+            } else {
+                tr::window_end()
+            })));
             t.setFrameOrigin(NSPoint::new(31. + i as f64 * 115., 51.));
             pages[0].addSubview(t);
         }
@@ -142,6 +147,7 @@ impl Dialog {
                 interval.selectItemAtIndex(index as isize);
             }
         }
+        interval.setAccessibilityLabel(Some(&NSString::from_str(tr::schedule())));
         pages[0].addSubview(&interval);
         let path = objc2_foundation::NSBundle::mainBundle()
             .bundlePath()
@@ -184,6 +190,7 @@ impl Dialog {
             mode.addItemWithTitle(&NSString::from_str(title));
         }
         mode.selectItemAtIndex(updater.mode() as isize);
+        mode.setAccessibilityLabel(Some(&NSString::from_str(tr::self_update())));
         pages[2].addSubview(&mode);
         let options = [
             (tr::automatic(), prefs.automatic),
@@ -297,6 +304,22 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
 
 pub fn verify_dialog(mtm: MainThreadMarker, updater: &Updater) {
     let dialog = Dialog::new(mtm, updater);
+    dialog.alert.layout();
+    for button in &dialog.options {
+        assert!(
+            button.frame().size.width <= 455.,
+            "Checkbox too wide: {}",
+            button.title()
+        );
+    }
+    for popup in [
+        &dialog.interval,
+        &dialog.mode,
+        &dialog.times[0],
+        &dialog.times[1],
+    ] {
+        assert!(popup.accessibilityLabel().is_some());
+    }
     assert_eq!(dialog.values(), Preferences::load());
     assert_eq!(dialog.mode.numberOfItems(), 3);
     assert_eq!(dialog.mode.indexOfSelectedItem(), updater.mode() as isize);

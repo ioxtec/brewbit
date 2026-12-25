@@ -17,7 +17,7 @@ them. You can also review the source and build locally.
 
 ## Updating Brewbit
 
-Install 0.2.0 manually once if upgrading from 0.1.0. Use a stable location
+Install the latest release manually once if upgrading from 0.1.0. Use a stable location
 writable by your account, such as ~/Applications. Sparkle checks GitHub Releases
 every six hours by default, independently of Homebrew. It checks signatures
 on the feed and archive before extraction. No GitHub login is needed.
@@ -299,3 +299,9 @@ an unsigned, script-free package for /Applications and a SHA-256 checksum.
 It expands the package and checks its contents against the source before
 exporting it. Sparkle continues to use the signed ZIP. A local package does
 not confer Developer ID trust or notarization.
+
+## Local release checks
+
+Run `./script/candidate.sh` from a clean commit on macOS with the Sparkle signing key available. It builds in a fresh directory under `target`, checks offscreen controls in all four languages, signs the update, verifies the ZIP against the previous release key and builds a test installer. It does not publish or install the candidate.
+
+The local ad hoc signature and Sparkle signature do not establish Developer ID trust. Verify Developer ID signing, notarization and Gatekeeper acceptance separately before distributing to new Macs.

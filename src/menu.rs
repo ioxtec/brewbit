@@ -104,7 +104,7 @@ define_class!(
         }
 
         #[unsafe(method(togglePanel:))]
-        fn toggle(&self,_sender:&AnyObject){ self.ivars().panel.toggle(&self.ivars().status); }
+        fn toggle(&self,_sender:&AnyObject){ self.toggle_panel(); }
 
         #[unsafe(method(preview:))]
         fn preview(&self,_sender:&AnyObject){ self.start(Trigger::Preview); }
@@ -529,6 +529,15 @@ impl Controller {
         self.schedule(Duration::from_millis(250));
     }
 
+    fn toggle_panel(&self) {
+        let s = self.ivars();
+        if !s.panel.popover().isShown() {
+            s.panel
+                .render(self, &s.dashboard.borrow(), self.browser(), &s.updater);
+        }
+        s.panel.toggle(&s.status);
+    }
+
     fn draw(&self) {
         let s = self.ivars();
         let hide = {
@@ -545,13 +554,11 @@ impl Controller {
         };
         s.status.setVisible(!hide);
         s.updater.busy.set(s.worker.borrow().is_some());
-        s.panel.render(
-            self,
-            &s.status,
-            &s.dashboard.borrow(),
-            self.browser(),
-            &s.updater,
-        );
+        let dashboard = s.dashboard.borrow();
+        s.panel.update_status(&s.status, &dashboard);
+        if s.panel.popover().isShown() {
+            s.panel.render(self, &dashboard, self.browser(), &s.updater);
+        }
     }
 
     fn receive(&self) {
@@ -564,8 +571,7 @@ impl Controller {
             }
         }
         if changed {
-            self.browser()
-                .update(true, &state.dashboard.borrow().subtitle);
+            self.browser().progress(&state.dashboard.borrow().subtitle);
             self.draw();
         }
     }
@@ -882,7 +888,7 @@ impl Controller {
     }
 }
 
-pub fn run(verify: bool) {
+pub fn run(verify: bool, interface_only: bool) {
     let mtm = MainThreadMarker::new().unwrap();
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -893,7 +899,11 @@ pub fn run(verify: bool) {
         retry_scheduled: Cell::new(false),
         panel: Panel::new(mtm),
         dashboard: RefCell::new(Dashboard {
-            history: History::load(),
+            history: if interface_only {
+                History::default()
+            } else {
+                History::load()
+            },
             ..Default::default()
         }),
         preview: Cell::new(false),
@@ -933,6 +943,28 @@ pub fn run(verify: bool) {
     if verify {
         assert!(loaded, "Sparkle failed to load");
         settings::verify_dialog(mtm, updater);
+        if interface_only {
+            // Validate native controls without scheduling Sparkle, Homebrew or catalog work.
+            let state = controller.ivars();
+            let package = serde_json::from_str(
+                r#"{"name":"demo","installed_versions":["1"],"current_version":"2"}"#,
+            )
+            .unwrap();
+            let mut d = state.dashboard.borrow_mut();
+            d.title = tr::pending(1);
+            d.subtitle = tr::waiting_idle().into();
+            d.queue.push((package, crate::progress::Stage::Waiting));
+            let browser = controller.browser();
+            state.panel.render(&controller, &d, browser, updater);
+            assert!(state.panel.popover().contentSize().height > 0.);
+            println!(
+                "{} · {} · {}",
+                tr::settings_title(),
+                tr::sources_title(),
+                d.title
+            );
+            return;
+        }
     }
     controller.start(if verify {
         Trigger::Verify
@@ -943,7 +975,7 @@ pub fn run(verify: bool) {
         controller.browser().show(false, mtm);
     }
     if std::env::args().any(|a| a == "--panel") {
-        controller.ivars().panel.toggle(status);
+        controller.toggle_panel();
     }
     app.run();
 }

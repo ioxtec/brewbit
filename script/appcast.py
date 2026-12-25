@@ -56,4 +56,4 @@ def generate(directory, base_url=None):
 
 
 if __name__ == "__main__":
-    generate(Path("dist"))
+    generate(Path(os.environ.get("BREWBIT_DIST", "dist")))

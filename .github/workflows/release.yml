@@ -28,6 +28,7 @@ jobs:
       - name: Check and test
         run: |
           cargo fmt --all --check
+          python3 -B script/test_release.py
           cargo test --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Build and verify archive
@@ -36,7 +37,9 @@ jobs:
       - name: Sign and validate Sparkle update
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: python3 script/appcast.py
+        run: |
+          python3 script/appcast.py
+          python3 script/verify_release.py
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

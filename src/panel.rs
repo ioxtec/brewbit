@@ -245,17 +245,8 @@ impl Panel {
         }
     }
 
-    pub fn render(
-        &self,
-        target: &AnyObject,
-        status: &NSStatusItem,
-        d: &Dashboard,
-        browser: &Browser,
-        updater: &crate::updater::Updater,
-    ) {
-        let mtm = self.popover.mtm();
-        let (done, total) = d.count();
-        let (mark, tint) = if d.busy {
+    fn status_symbol(d: &Dashboard, total: usize) -> (&'static str, Retained<NSColor>) {
+        if d.busy {
             ("arrow.triangle.2.circlepath", NSColor::systemBlueColor())
         } else if d.admin {
             ("lock.circle.fill", NSColor::systemOrangeColor())
@@ -275,7 +266,13 @@ impl Panel {
             ("pin.circle.fill", NSColor::secondaryLabelColor())
         } else {
             ("checkmark.circle.fill", NSColor::systemGreenColor())
-        };
+        }
+    }
+
+    pub fn update_status(&self, status: &NSStatusItem, d: &Dashboard) {
+        let mtm = self.popover.mtm();
+        let (done, total) = d.count();
+        let (mark, _) = Self::status_symbol(d, total);
         // Keep the popover anchor fixed as progress and status symbols change.
         if let Some(b) = status.button(mtm) {
             b.setImagePosition(NSCellImagePosition::ImageOnly);
@@ -301,7 +298,18 @@ impl Panel {
             b.setToolTip(Some(&description));
             b.setAccessibilityLabel(Some(&description));
         }
+    }
 
+    pub fn render(
+        &self,
+        target: &AnyObject,
+        d: &Dashboard,
+        browser: &Browser,
+        updater: &crate::updater::Updater,
+    ) {
+        let mtm = self.popover.mtm();
+        let (done, total) = d.count();
+        let (mark, tint) = Self::status_symbol(d, total);
         let history = &d.history.packages;
         let section = |n: usize| if n == 0 { 0. } else { SECTION + ROW * n as f64 };
         let external = d.sources.updates.len() + usize::from(!d.sources.notes.is_empty());
@@ -419,6 +427,7 @@ impl Panel {
             let x = WIDTH - 10. - size.width;
             now.setFrameOrigin(NSPoint::new(x, height - 48. - size.height / 2.));
             now.setToolTip(Some(&NSString::from_str(tr::now_tip())));
+            now.setAccessibilityLabel(Some(&NSString::from_str(tr::now_tip())));
             root.addSubview(&now);
             x - 51. - 6.
         } else if d.running {
@@ -451,6 +460,7 @@ impl Panel {
                 NSProgressIndicator::alloc(mtm),
                 rect(14., height - 89., WIDTH - 28., 11.),
             );
+            progress.setAccessibilityLabel(Some(&NSString::from_str(&d.title)));
             progress.setIndeterminate(!d.running);
             progress.setDisplayedWhenStopped(true);
             if d.running {
@@ -543,7 +553,7 @@ impl Panel {
                     );
                     provider.setAlignment(NSTextAlignment::Right);
                     provider.setTextColor(Some(&NSColor::secondaryLabelColor()));
-                    let tip = tr::open_source(u.provider());
+                    let tip = tr::open_source(format!("{} · {}", u.name, u.provider()));
                     let button = icon_button(
                         &list,
                         target,

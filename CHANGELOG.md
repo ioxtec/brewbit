@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0
+
+- Transfer selected Homebrew packages to another Mac with a Brewfile. Review 30 days of updates, failures, durations and estimated reclaimed space.
+- Check support status and app signatures. Opt into OSV reports to prioritize security fixes while preserving package rules.
+- Monitor Mac App Store, Sparkle and GitHub releases separately. External updates open in their original source.
+- Improve VoiceOver labels, distinguish Homebrew actions from other updates and avoid rebuilding hidden views during background work.
+- Validate the packaged app, version progression and Sparkle update metadata before publication.
+
 ## 0.9.0
 
 - Enable Mac App Store, Sparkle and GitHub Releases monitoring independently. Optionally install mas through Homebrew.

@@ -1,8 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-app="$PWD/dist/Brewbit.app"
-if pgrep -x brewbit >/dev/null; then
+app="${BREWBIT_DIST:-$PWD/dist}/Brewbit.app"
+if [[ -n "${BREWBIT_DIST:-}" ]]; then
+    [[ "${1:-}" == --build && "$BREWBIT_DIST" == /* && ! -e "$app" && ! -L "$app" ]] || {
+        echo "Isolated builds require --build and a fresh absolute output directory." >&2
+        exit 1
+    }
+elif pgrep -x brewbit >/dev/null; then
     echo "Quit Brewbit from its menu before rebuilding to avoid interrupting an upgrade." >&2
     exit 1
 fi

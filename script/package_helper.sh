@@ -4,8 +4,9 @@ cd "$(dirname "$0")/.."
 cargo build --locked --release -p brewbit-installer
 label=local.hoxim.brewbit.installer
 stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
 root="$stage/root"
-resources="$PWD/dist/Brewbit.app/Contents/Resources"
+resources="${BREWBIT_DIST:-$PWD/dist}/Brewbit.app/Contents/Resources"
 mkdir -p "$resources" "$root/LaunchDaemons" "$root/PrivilegedHelperTools"
 chmod 1755 "$root/PrivilegedHelperTools"
 install -m 755 target/release/brewbit-installer "$root/PrivilegedHelperTools/$label"

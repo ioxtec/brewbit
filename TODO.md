@@ -37,4 +37,5 @@
 - [x] Avoid duplicate updates across providers and keep Homebrew migration opt-in.
 
 ## 1.0.0 — Release quality
-- [ ] Review accessibility, localization, performance, signing, notarization and upgrade reliability.
+- [x] Review accessibility, localization, performance, signing, notarization and upgrade reliability.
+- [ ] Sign with Developer ID, notarize and validate a downloaded build on a clean Mac.
