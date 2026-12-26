@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a script-free installer from an already verified release bundle.
+# Bind the postinstall ownership handoff to the verified release bundle.
 set -euo pipefail
 name=Brewbit
 identifier=local.hoxim.brewbit
@@ -14,7 +14,12 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir "$stage/root"
+mkdir "$stage/root" "$stage/scripts"
+hash=$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^CDHash=//p')
+[[ "$hash" =~ ^[0-9a-f]{40}$ ]]
+sed "s/@CDHASH@/$hash/" "$(dirname "$0")/app-owner.sh" > "$stage/scripts/postinstall"
+chmod 755 "$stage/scripts/postinstall"
+bash -n "$stage/scripts/postinstall"
 ditto "$app" "$stage/root/$name.app"
 cd "$stage"
 pkgbuild --analyze --root root components.plist
@@ -24,7 +29,7 @@ plutil -replace 0.BundleIsVersionChecked -bool YES components.plist
 plutil -replace 0.BundleHasStrictIdentifier -bool YES components.plist
 plutil -replace 0.BundleOverwriteAction -string upgrade components.plist
 pkgbuild --root root --component-plist components.plist --install-location /Applications \
-    --identifier "$identifier.pkg" --version "$version" --ownership recommended app.pkg
+    --identifier "$identifier.pkg" --version "$version" --ownership recommended --scripts scripts app.pkg
 cat >distribution.xml <<XML
 <installer-gui-script minSpecVersion="2">
     <title>$name $version</title>
@@ -39,6 +44,8 @@ XML
 pkg="$name-$version-macOS-arm64.pkg"
 productbuild --distribution distribution.xml --package-path . "$pkg"
 pkgutil --expand-full "$pkg" expanded
+cmp scripts/postinstall expanded/app.pkg/Scripts/postinstall
+[[ -x expanded/app.pkg/Scripts/postinstall ]]
 payload="expanded/app.pkg/Payload"
 [[ "$(ls -A "$payload")" == "$name.app" ]]
 codesign --verify --deep --strict "$payload/$name.app"

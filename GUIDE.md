@@ -14,6 +14,14 @@ Download the ZIP and its matching .sha256 file into the same folder and run
 New automated releases include a signed and notarized PKG alongside the ZIP.
 Older releases and local previews may lack notarization.
 
+Starting with 1.3.3, the PKG attempts to assign the verified app in /Applications
+to the active console administrator and their primary group. This allows Sparkle
+to replace it without an ownership prompt when the enclosing directory is also
+writable. Non-admin sessions, unattended installs without a console user and
+managed Macs may still require authorization. This handoff applies only to PKG
+installs. Sparkle ZIP updates do not run the installer script. The separately
+installed privileged helper remains root-owned.
+
 ## Updating Brewbit
 
 Install the latest release manually once if upgrading from 0.1.0. Use a stable location
@@ -331,7 +339,8 @@ Run `./script/archive.sh` on Apple Silicon to build a local preview.
 
 Run `./script/installer.sh` after building the release bundle, or supply an
 explicit path to the verified app and an output directory. The script creates
-an unsigned, script-free package for /Applications and a SHA-256 checksum.
+an unsigned package for /Applications and a SHA-256 checksum. The postinstall
+script is bound to the exact code directory hash of the packaged application.
 It expands the package and checks its contents against the source before
 exporting it. Sparkle continues to use the signed ZIP. A local package does
 not confer Developer ID trust or notarization.

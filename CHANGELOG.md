@@ -2,6 +2,7 @@
 
 ## 1.3.3
 
+- Assign the installed Brewbit bundle to the active Mac administrator when permitted, reducing Sparkle authorization prompts.
 - Inspect the signing certificate, Team ID, signature integrity, Gatekeeper evidence and declared access for an installed app.
 - Compare signing teams with the first verified local observation. Flag archived GitHub repositories alongside existing Homebrew maintenance warnings.
 - Review FileVault, Gatekeeper, System Integrity Protection and firewall status. Follow signature scan progress across Homebrew and standalone apps.
