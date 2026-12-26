@@ -122,6 +122,8 @@ define_class!(
         #[unsafe(method(loadIcons:))]
         fn load_icons(&self, _timer: &NSTimer) { self.browser().load_icons(); }
 
+        #[unsafe(method(inventoryOption:))]
+        fn inventory_option(&self,sender:&NSButton){self.browser().inventory_option(sender.tag() as usize);}
         #[unsafe(method(changeSection:))]
         fn change_section(&self,sender:&NSButton){self.browser().section(sender.tag());}
         #[unsafe(method(showDetails:))]
@@ -767,6 +769,7 @@ impl Controller {
         match result.library {
             Ok(data) => {
                 state.dashboard.borrow_mut().sources.exclude_managed(&data);
+                browser.inventory.borrow_mut().invalidate();
                 browser.library.replace(data);
                 browser.update(false, &result.message);
             }
@@ -1061,6 +1064,7 @@ pub fn run(verify: bool, interface_only: bool) {
             d.subtitle = tr::waiting_idle().into();
             d.queue.push((package, crate::progress::Stage::Waiting));
             let browser = controller.browser();
+            browser.verify_inventory();
             state.panel.render(&controller, &d, browser, updater);
             assert!(state.panel.popover().contentSize().height > 0.);
             println!(

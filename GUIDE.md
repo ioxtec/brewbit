@@ -139,6 +139,12 @@ Settings → Notifications includes an optional 30-day cleanup of completed
 downloads only. The first run waits 30 days, then uses a successful scheduled
 check outside presentation pauses. This is disabled by default.
 
+### Smart Inventory
+
+Open **Apps → Installed** to start a local background scan. Sort by name, allocated bundle size or Spotlight usage count. Click **All** to cycle through 30+, 60+ and 90+ days since last use, then return to all apps. Orange dates flag at least 30 days of inactivity. Apps without a known last use are excluded from inactivity filters.
+
+Spotlight provides the date the current copy was added, last use and usage count when indexed. Updates or moves can change the date added. Missing metadata stays unknown. Size excludes separate support files. Hover over the app name to compare paths when two copies share a bundle ID. Rosetta marks Intel-only main executables. Use **Refresh** to rescan. Inventory data stays in memory.
+
 Open **Apps → Installed** to search Homebrew casks and top-level application bundles in /Applications and ~/Applications. Select **Uninstall** in the row or details view and review the path and size before confirming.
 
 For a standalone or App Store app, Brewbit moves just the selected .app to Trash. Settings, documents and background services remain. Use the vendor uninstaller for products with additional services. Protected Apple apps, Brewbit itself and unverified locations are excluded from standalone removal.

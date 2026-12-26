@@ -154,7 +154,7 @@ fn store() -> Option<Vec<StoreApp>> {
     store_rows(&bytes)
 }
 
-fn metadata(path: &Path) -> Option<plist::Dictionary> {
+pub(crate) fn metadata(path: &Path) -> Option<plist::Dictionary> {
     let file = path.join("Contents/Info.plist");
     if path.is_symlink() || !file.is_file() || file.metadata().ok()?.len() > 2_000_000 {
         return None;

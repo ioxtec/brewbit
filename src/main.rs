@@ -10,6 +10,7 @@ mod cleanup_ui;
 mod discovery;
 mod i18n;
 mod icons;
+mod inventory;
 mod managed;
 mod menu;
 mod migration;

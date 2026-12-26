@@ -16,7 +16,9 @@ macOS 14 or later · Homebrew · English, Polish, German and Spanish
 
 ## Know what changed
 
-Brewbit 1.2 can also install supported updates from the Mac App Store, Sparkle and GitHub Releases. Choose providers and enable installation in **Other update sources**. [Check compatibility and permissions](GUIDE.md#other-update-sources).
+Smart Inventory in **Apps → Installed** shows size, usage, duplicate copies and Intel-only apps. Filter by 30, 60 or 90 days of inactivity.
+
+Brewbit can also install supported updates from the Mac App Store, Sparkle and GitHub Releases. Choose providers and enable installation in **Other update sources**. [Check compatibility and permissions](GUIDE.md#other-update-sources).
 
 
 Open Brewbit from the menu bar to see which packages are waiting, which are downloading and which have finished. The last verified updates stay visible after a restart, with the old and new versions side by side.

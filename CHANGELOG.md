@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- See bundle size, source, date added, last use and usage count in Installed.
+- Sort by name, size or usage and filter for apps unused for at least 30, 60 or 90 days.
+- Identify duplicate bundle IDs and Intel-only Mac apps that require Rosetta on Apple Silicon.
+
 ## 1.2.0
 
 - Include selected Mac App Store, Sparkle and GitHub updates in scheduled installations and Update Now. Existing monitoring preferences stay read-only until installation is enabled.

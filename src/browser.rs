@@ -62,6 +62,8 @@ struct Row {
 }
 
 pub struct Browser {
+    pub inventory: RefCell<crate::inventory::Inventory>,
+    inventory_controls: Vec<Retained<NSButton>>,
     icons: RefCell<crate::icons::CatalogIcons>,
     icon_timer: RefCell<Option<Retained<NSTimer>>>,
     window: Retained<NSWindow>,
@@ -197,6 +199,27 @@ impl Browser {
         }
 
         view.addSubview(&search);
+        let inventory_controls = (0..4)
+            .map(|i| {
+                let control = button(
+                    &view,
+                    "",
+                    frame(
+                        287. + i as f64 * 92.,
+                        502.,
+                        if i == 3 { 104. } else { 92. },
+                        29.,
+                    ),
+                    sel!(inventoryOption:),
+                );
+                control.setTag(i);
+                control.setHidden(true);
+                if i == 3 {
+                    control.setToolTip(Some(&NSString::from_str(tr::inventory_filter())));
+                }
+                control
+            })
+            .collect();
         let clean = button(
             &view,
             "Smart Clean…",
@@ -288,6 +311,8 @@ impl Browser {
         let counter = label(&view, frame(25., 11., 630., 23.), false, 12.);
         counter.setTextColor(Some(&NSColor::secondaryLabelColor()));
         Self {
+            inventory: Default::default(),
+            inventory_controls,
             icons: Default::default(),
             icon_timer: Default::default(),
             window,
@@ -330,6 +355,62 @@ impl Browser {
                 .replace(Some(std::thread::spawn(crate::discovery::popular)));
         }
     }
+    pub fn verify_inventory(&self) {
+        self.section.set(3);
+        self.filter();
+        for tag in [1, 2, 0, 3, 3, 3, 3] {
+            self.inventory_option(tag);
+        }
+        assert_eq!(self.inventory.borrow().threshold, 0);
+        assert!(self.inventory_controls.iter().all(|c| !c.isHidden()));
+        self.section.set(0);
+        self.filter();
+        assert!(self.inventory_controls.iter().all(|c| c.isHidden()));
+    }
+
+    pub fn inventory_option(&self, tag: usize) {
+        let mut inventory = self.inventory.borrow_mut();
+        match tag {
+            0..=2 => inventory.order = tag,
+            3 => inventory.threshold = (inventory.threshold + 30) % 120,
+            _ => return,
+        }
+        drop(inventory);
+        self.filter();
+    }
+
+    fn inventory_controls(&self, enabled: bool) {
+        self.search
+            .setFrame(frame(24., 502., if enabled { 258. } else { 638. }, 29.));
+        let inventory = self.inventory.borrow();
+        for (i, control) in self.inventory_controls.iter().enumerate() {
+            control.setHidden(!enabled);
+            if !enabled {
+                continue;
+            }
+            let title = if i < 3 {
+                let name = [
+                    tr::inventory_name(),
+                    tr::inventory_size(),
+                    tr::inventory_usage(),
+                ][i];
+                let arrow = if inventory.order != i {
+                    ""
+                } else if i == 0 {
+                    " ↑"
+                } else {
+                    " ↓"
+                };
+                format!("{name}{arrow}")
+            } else if inventory.threshold == 0 {
+                tr::inventory_all().to_owned()
+            } else {
+                format!("{}+", tr::inventory_days(inventory.threshold))
+            };
+            control.setTitle(&NSString::from_str(&title));
+        }
+    }
+
     pub fn section(&self, tag: isize) {
         if tag < 0 || tag as usize >= self.sidebar.len() {
             return;
@@ -466,6 +547,13 @@ impl Browser {
     fn draw(&self, reset: bool) {
         let lib = self.library.borrow();
         let section = self.section.get();
+        self.inventory_controls(section == 3);
+        if section == 3 {
+            self.inventory.borrow_mut().start(&lib);
+            if self.inventory.borrow().pending() && !self.busy.get() {
+                self.progress(tr::inventory_loading());
+            }
+        }
         let sections = crate::discovery::sections();
         for (i, button) in self.sidebar.iter().enumerate() {
             let title = match i {
@@ -499,6 +587,9 @@ impl Browser {
             &lib.recent,
             &self.updates.borrow(),
         );
+        if section == 3 {
+            self.inventory.borrow().arrange(&mut ids, &lib);
+        }
         let top = if reset { 0. } else { self.top() };
         let height = ids.len().max(VISIBLE) as f64 * ROW_HEIGHT;
         self.results.replace(ids);
@@ -552,6 +643,8 @@ impl Browser {
             let id = ids[position];
             let app = &lib.apps[id];
             row.name.setStringValue(&NSString::from_str(&app.name));
+            row.name.setToolTip(None);
+            row.info.setTextColor(Some(&NSColor::secondaryLabelColor()));
             row.desc.setStringValue(&NSString::from_str(&app.desc));
             row.desc.setToolTip(Some(&row.desc.stringValue()));
             row.info.setStringValue(&NSString::from_str(&format!(
@@ -570,7 +663,31 @@ impl Browser {
                 } else {
                     format!("Homebrew · {} · {}", app.token, app.version)
                 };
-                row.info.setStringValue(&NSString::from_str(&text));
+                if let Some(item) = self.inventory.borrow().get(app.local_path.as_deref()) {
+                    let source = if app.status == Status::Installed {
+                        "Homebrew"
+                    } else {
+                        &app.desc
+                    };
+                    let (flags, stats, dates, unused) = item.lines(source, &app.version);
+                    if !flags.is_empty() {
+                        row.name.setStringValue(&NSString::from_str(&format!(
+                            "{flags} · {}",
+                            app.name
+                        )));
+                    }
+                    row.name
+                        .setToolTip(Some(&NSString::from_str(&format!("{}\n{path}", app.name))));
+                    row.desc.setStringValue(&NSString::from_str(&stats));
+                    row.desc
+                        .setToolTip(Some(&NSString::from_str(&format!("{stats}\n{path}"))));
+                    row.info.setStringValue(&NSString::from_str(&dates));
+                    if unused {
+                        row.info.setTextColor(Some(&NSColor::systemOrangeColor()));
+                    }
+                } else {
+                    row.info.setStringValue(&NSString::from_str(&text));
+                }
                 row.info.setToolTip(Some(&row.info.stringValue()));
             }
             let details = NSString::from_str(&format!("{} · {}", tr::app_info(), app.name));
@@ -640,6 +757,13 @@ impl Browser {
     }
 
     pub fn load_icons(&self) {
+        let ready = self.inventory.borrow_mut().poll();
+        if ready && self.section.get() == 3 && self.window.isVisible() {
+            if !self.busy.get() {
+                self.hint();
+            }
+            self.draw(false);
+        }
         if self
             .ranking
             .borrow()
@@ -671,7 +795,9 @@ impl Browser {
         }
         let lib = self.library.borrow();
         let online = crate::icons::enabled();
-        let mut waiting = self.ranking.borrow().is_some() || self.details.pending();
+        let mut waiting = self.ranking.borrow().is_some()
+            || self.details.pending()
+            || self.inventory.borrow().pending();
         if let Some((id, icon)) = self.details.selected_icon()
             && let Some(app) = lib.apps.get(id)
         {

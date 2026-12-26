@@ -51,10 +51,10 @@
 - [x] Support individual application update rules across sources.
 
 ## 1.3.0 — Smart Inventory
-- [ ] Show disk usage, installation source, install date and last launch.
-- [ ] Sort by name, size and usage frequency.
-- [ ] Highlight apps unused for 30, 60 or 90 days.
-- [ ] Detect duplicate installations and apps requiring Rosetta.
+- [x] Show disk usage, installation source, date the current copy was added and last launch.
+- [x] Sort by name, size and Spotlight usage count.
+- [x] Highlight apps unused for 30, 60 or 90 days.
+- [x] Detect duplicate installations and apps requiring Rosetta.
 
 ## 1.4.0 — Smart Clean 2.0
 - [ ] Ghost Apps: detect leftovers from removed apps.

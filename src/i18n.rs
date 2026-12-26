@@ -411,10 +411,10 @@ message!(
 );
 message!(
     installed_hint,
-    "Homebrew and local apps. Homebrew versions come from the catalog.",
-    "Aplikacje z Homebrew i spoza niego. Wersje pakietów Homebrew pochodzą z katalogu.",
-    "Homebrew und lokale Apps. Homebrew-Versionen stammen aus dem Katalog.",
-    "Apps locales y de Homebrew. Las versiones de Homebrew proceden del catálogo."
+    "Orange means unused for 30+ days. Dates and usage come from Spotlight. — means unknown.",
+    "Pomarańczowy oznacza brak użycia od 30 dni. Dane ze Spotlight. Kreska oznacza brak danych.",
+    "Orange bedeutet 30+ Tage ungenutzt. Daten aus Spotlight. — bedeutet unbekannt.",
+    "Naranja indica 30 días o más sin uso. Datos de Spotlight. — indica datos desconocidos."
 );
 message!(
     suggestions_hint,
@@ -1849,4 +1849,45 @@ message!(
     "Nie udało się przenieść aplikacji do Kosza. Sprawdź uprawnienia.",
     "Die App konnte nicht in den Papierkorb gelegt werden. Prüfe die Zugriffsrechte.",
     "No se pudo mover la app a la papelera. Revisa los permisos."
+);
+
+message!(
+    inventory_duplicate,
+    "Duplicate",
+    "Duplikat",
+    "Duplikat",
+    "Duplicada"
+);
+message!(
+    inventory_uses(n),
+    "Uses {}",
+    "Użycia {}",
+    "Nutzungen {}",
+    "Usos {}"
+);
+message!(
+    inventory_dates(a, b),
+    "Added {} · Last used {}",
+    "Dodano {} · Użyto {}",
+    "Hinzugefügt {} · Zuletzt {}",
+    "Añadida {} · Último uso {}"
+);
+message!(inventory_days(n), "{} days", "{} dni", "{} Tage", "{} días");
+message!(inventory_name, "Name", "Nazwa", "Name", "Nombre");
+message!(inventory_size, "Size", "Rozmiar", "Größe", "Tamaño");
+message!(inventory_usage, "Usage", "Użycie", "Nutzung", "Uso");
+message!(inventory_all, "All", "Wszystkie", "Alle", "Todas");
+message!(
+    inventory_filter,
+    "Cycle through all apps and apps unused for at least 30, 60 or 90 days",
+    "Pokaż wszystkie lub nieużywane od co najmniej 30, 60 lub 90 dni",
+    "Alle oder seit mindestens 30, 60 oder 90 Tagen ungenutzt",
+    "Todas o sin uso durante al menos 30, 60 o 90 días"
+);
+message!(
+    inventory_loading,
+    "Reading sizes and usage…",
+    "Sprawdzam rozmiary i użycie…",
+    "Größe und Nutzung werden ermittelt…",
+    "Calculando tamaños y uso…"
 );
