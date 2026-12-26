@@ -555,7 +555,7 @@ impl Controller {
         self.draw();
         state.worker.replace(Some(thread::spawn(move || {
             let mut retryable = false;
-            let check = brew::check(
+            let mut check = brew::check(
                 trigger,
                 prefs,
                 |event| {
@@ -571,15 +571,35 @@ impl Controller {
             {
                 message = e;
             }
-            let library = catalog::load();
-            let sources = if matches!(trigger, Trigger::Scheduled | Trigger::Preview) {
+            let mut library = catalog::load();
+            let sources = if matches!(
+                trigger,
+                Trigger::Scheduled | Trigger::Preview | Trigger::Manual
+            ) {
                 let options = crate::sources::Options::load();
                 if options.enabled() {
                     let _ = tx.send(Event::Sources);
-                    Some(match &library {
+                    let mut report = match &library {
                         Ok(lib) => crate::sources::scan(lib, options),
                         Err(_) => crate::sources::Report::unavailable(),
-                    })
+                    };
+                    if options.allows(trigger, prefs.automatic)
+                        && let (Ok(lib), Ok(summary)) = (&library, &mut check)
+                    {
+                        report.exclude_managed(lib);
+                        if report.apply(
+                            lib,
+                            prefs,
+                            trigger == Trigger::Manual,
+                            &mut summary.deferred,
+                            |name| {
+                                let _ = tx.send(Event::SourceUpdate(name));
+                            },
+                        ) {
+                            library = catalog::load();
+                        }
+                    }
+                    Some(report)
                 } else {
                     Some(Default::default())
                 }
@@ -672,7 +692,11 @@ impl Controller {
             .iter()
             .filter(|p| !p.waiting_for.is_empty())
             .peekable();
-        if apps.peek().is_some() && apps.all(|p| crate::policy::running(&p.waiting_for)) {
+        let external = &self.ivars().dashboard.borrow().sources;
+        if (apps.peek().is_some() || !external.waiting.is_empty())
+            && apps.all(|p| crate::policy::running(&p.waiting_for))
+            && (external.waiting.is_empty() || external.waiting_on_apps())
+        {
             return Some(brew::Wait::Running);
         }
         None
@@ -885,6 +909,16 @@ impl Controller {
             for (skip, label) in [(true, tr::skip_rule()), (false, tr::pin_rule())] {
                 let rule = crate::policy::Rule::new(p, skip);
                 choices.push((format!("{} · {}", label, rule.title()), rule));
+            }
+        }
+        for u in &self.ivars().dashboard.borrow().sources.updates {
+            if u.allowed() {
+                for (skip, label) in [(true, tr::skip_rule()), (false, tr::pin_rule())] {
+                    choices.push((
+                        format!("{} · {} · {}", label, u.name, u.latest),
+                        crate::policy::Rule::external(u, skip),
+                    ));
+                }
             }
         }
         if !choices.is_empty() {

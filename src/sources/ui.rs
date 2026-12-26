@@ -17,18 +17,19 @@ pub fn choose(mtm: MainThreadMarker, report: &Report) -> Option<Choice> {
     hints.extend(report.notes.iter().cloned());
     alert.setInformativeText(&NSString::from_str(&hints.join("\n\n")));
     let prefs = Options::load();
-    let view = NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 410., 90.));
+    let view = NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 440., 120.));
     let mut buttons = vec![];
     for (title, state) in [
         ("Mac App Store · mas", prefs.store),
         ("Sparkle", prefs.sparkle),
         ("GitHub Releases", prefs.github),
+        (tr::auto_sources(), prefs.automatic),
     ] {
         // SAFETY: Read checkbox state after confirmation, without an action target.
         let check = unsafe {
             NSButton::checkboxWithTitle_target_action(&NSString::from_str(title), None, None, mtm)
         };
-        check.setFrame(frame(6., 62. - buttons.len() as f64 * 28., 398., 24.));
+        check.setFrame(frame(6., 92. - buttons.len() as f64 * 28., 428., 24.));
         check.setState(isize::from(state));
         view.addSubview(&check);
         buttons.push(check);
@@ -45,6 +46,7 @@ pub fn choose(mtm: MainThreadMarker, report: &Report) -> Option<Choice> {
         _ => return None,
     };
     Options {
+        automatic: buttons[3].state() == 1,
         store: buttons[0].state() == 1 || matches!(choice, Choice::InstallMas),
         sparkle: buttons[1].state() == 1,
         github: buttons[2].state() == 1,

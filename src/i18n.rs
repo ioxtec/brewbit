@@ -649,10 +649,10 @@ message!(
 );
 message!(
     now_tip,
-    "Install Homebrew updates now",
-    "Zainstaluj teraz aktualizacje Homebrew",
-    "Homebrew-Updates jetzt installieren",
-    "Instalar ahora las actualizaciones de Homebrew"
+    "Install eligible updates now",
+    "Zainstaluj teraz dostępne aktualizacje",
+    "Verfügbare Updates jetzt installieren",
+    "Instalar ahora las actualizaciones disponibles"
 );
 message!(
     progress(done, total),
@@ -1738,10 +1738,24 @@ message!(
 );
 message!(
     sources_hint,
-    "Monitor additional sources during scheduled checks. Queries go to Apple, app publishers or GitHub. Open the source to update. Apps stay with their current provider.",
-    "Sprawdzaj dodatkowe źródła podczas zaplanowanych kontroli. Zapytania trafiają do Apple, wydawców aplikacji lub GitHuba. Aby zainstalować aktualizację, otwórz jej źródło. Aplikacje pozostają u obecnego dostawcy.",
-    "Weitere Quellen bei geplanten Prüfungen abfragen. Anfragen gehen an Apple, App-Anbieter oder GitHub. Öffne die Quelle zum Aktualisieren. Der Anbieter bleibt unverändert.",
-    "Consulta otras fuentes en las revisiones programadas. Se enviarán solicitudes a Apple, los editores o GitHub. Abre la fuente para actualizar. Se conserva el proveedor actual."
+    "Checks contact Apple, publishers or GitHub. Enable installation to include supported apps in scheduled updates and Update Now. Other apps open in their source.",
+    "Sprawdzanie wysyła zapytania do Apple, wydawców lub GitHuba. Włącz instalację, aby objąć obsługiwane aplikacje harmonogramem i akcją Uaktualnij teraz. Pozostałe otworzysz w ich źródle.",
+    "Abfragen gehen an Apple, Anbieter oder GitHub. Installation für geplante und sofortige Updates aktivieren. Andere Apps über die Quelle aktualisieren.",
+    "Las consultas se envían a Apple, editores o GitHub. Activa la instalación para incluir apps compatibles en las actualizaciones programadas e inmediatas. Abre la fuente para las demás."
+);
+message!(
+    auto_sources,
+    "Install updates from selected sources",
+    "Instaluj aktualizacje z wybranych źródeł",
+    "Updates aus gewählten Quellen installieren",
+    "Instalar actualizaciones de fuentes seleccionadas"
+);
+message!(
+    manual_source,
+    "Update at source",
+    "Aktualizuj u źródła",
+    "An der Quelle aktualisieren",
+    "Actualizar desde la fuente"
 );
 message!(
     mas_missing,

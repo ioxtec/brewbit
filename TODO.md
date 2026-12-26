@@ -39,3 +39,67 @@
 ## 1.0.0 — Release quality
 - [x] Review accessibility, localization, performance, signing, notarization and upgrade reliability.
 - [ ] Sign with Developer ID, notarize and validate a downloaded build on a clean Mac.
+
+## 1.1.0 — Installed applications
+- [x] List Homebrew, App Store and standalone applications together and confirm removal.
+
+## 1.2.0 — Multi-source updates
+- [x] Automatically install compatible, verified Sparkle updates.
+- [x] Detect and install compatible GitHub release assets.
+- [x] Update Mac App Store apps via mas when authorized.
+- [x] Update all eligible sources with one click.
+- [x] Support individual application update rules across sources.
+
+## 1.3.0 — Smart Inventory
+- [ ] Show disk usage, installation source, install date and last launch.
+- [ ] Sort by name, size and usage frequency.
+- [ ] Highlight apps unused for 30, 60 or 90 days.
+- [ ] Detect duplicate installations and apps requiring Rosetta.
+
+## 1.4.0 — Smart Clean 2.0
+- [ ] Ghost Apps: detect leftovers from removed apps.
+- [ ] Review stale logs, caches and forgotten DMG and PKG installers.
+- [ ] Identify unused dependencies and preview recoverable space.
+- [ ] Offer selective developer cleanup for Xcode, Cargo, npm and Docker.
+
+## 1.5.0 — App browser
+- [ ] Build a native storefront with icons, descriptions, screenshots and ratings where available.
+- [ ] Add themed collections and favorites.
+- [ ] Suggest alternatives to paid software and filter free and open source apps.
+- [ ] Queue multiple installations.
+
+## 1.6.0 — Security and privacy
+- [ ] Show developer, signature and notarization details.
+- [ ] Warn about signing team changes and abandoned apps.
+- [ ] Show declared permissions and a Mac security report.
+
+## 1.7.0 — Backup and sync
+- [ ] Sync Brewbit preferences through iCloud.
+- [ ] Compare installed apps and their history across Macs.
+- [ ] Restore work, home and developer profiles with one action.
+
+## 1.8.0 — Rollback
+- [ ] Keep optional pre-update backups with storage limits and automatic expiry.
+- [ ] Restore compatible previous versions when available.
+- [ ] Detect launch failures after an update.
+
+## 1.9.0 — Dashboard
+- [ ] Summarize Mac health, login items and version changes.
+- [ ] Chart updates, recovered space and estimated time saved.
+- [ ] Add a macOS widget.
+
+## 2.0.0 — Interface
+- [ ] Redesign the main window with native controls and Liquid Glass on supported systems.
+- [ ] Refine the compact menu bar panel.
+- [ ] Add a global shortcut and Spotlight-style search.
+- [ ] Integrate with Apple Shortcuts.
+
+## Additional ideas
+- [ ] Smart Delay: wait several days after release before updating.
+- [ ] Update Radar: preview release notes and highlight important changes.
+- [ ] App Watch: notify when manually installed apps become available in Homebrew.
+- [ ] Drag and drop an app to adopt it or uninstall it.
+- [ ] License Wallet: manage subscriptions and keep license keys in Keychain.
+- [ ] Brewbit Doctor: diagnose Homebrew problems and offer safe repairs.
+- [ ] Silent Hours: suggest maintenance windows based on typical idle time.
+- [ ] Coffee Break: immediately start queued updates and planned cleanup.

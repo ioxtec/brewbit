@@ -315,7 +315,7 @@ impl Panel {
         let external = d.sources.updates.len() + usize::from(!d.sources.notes.is_empty());
         let body = section(d.queue.len()) + section(external) + section(history.len());
         let visible = body.min(SECTION + 6. * ROW);
-        let show_update = !d.busy && !d.admin && total > 0;
+        let show_update = !d.busy && !d.admin && (total > 0 || d.sources.can_install());
         let header = if d.busy {
             96.
         } else if show_update {
@@ -540,10 +540,17 @@ impl Panel {
                         );
                     }
                     label(&list, rect(42., y + 17., 177., 17.), &u.name, 12., true);
+                    let status = if !u.allowed() {
+                        tr::pinned()
+                    } else if d.sources.waiting.contains(&u.bundle) {
+                        tr::open_app_wait()
+                    } else {
+                        ""
+                    };
                     label(
                         &list,
                         rect(42., y + 1., 177., 16.),
-                        &format!("{}  →  {}", u.current, u.latest),
+                        &format!("{}  →  {}  {}", u.current, u.latest, status),
                         11.,
                         false,
                     )

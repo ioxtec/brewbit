@@ -1,5 +1,7 @@
 //! Additional providers are explicitly enabled and never enter Homebrew's upgrade queue.
+mod archive;
 mod feeds;
+mod install;
 pub mod ui;
 use crate::{
     catalog::{self, Library, Status},
@@ -15,6 +17,7 @@ use std::{
 
 #[derive(Default, Clone, Copy)]
 pub struct Options {
+    pub automatic: bool,
     store: bool,
     sparkle: bool,
     github: bool,
@@ -23,6 +26,7 @@ impl Options {
     pub fn load() -> Self {
         let defaults = NSUserDefaults::standardUserDefaults();
         Self {
+            automatic: defaults.boolForKey(ns_string!("InstallOtherSources")),
             store: defaults.boolForKey(ns_string!("MonitorStore")),
             sparkle: defaults.boolForKey(ns_string!("MonitorSparkle")),
             github: defaults.boolForKey(ns_string!("MonitorGitHub")),
@@ -30,6 +34,7 @@ impl Options {
     }
     fn save(self) {
         let defaults = NSUserDefaults::standardUserDefaults();
+        defaults.setBool_forKey(self.automatic, ns_string!("InstallOtherSources"));
         defaults.setBool_forKey(self.store, ns_string!("MonitorStore"));
         defaults.setBool_forKey(self.sparkle, ns_string!("MonitorSparkle"));
         defaults.setBool_forKey(self.github, ns_string!("MonitorGitHub"));
@@ -43,7 +48,7 @@ impl Options {
 enum Provider {
     Store(u64),
     Sparkle(PathBuf),
-    GitHub(String),
+    GitHub(String, PathBuf),
 }
 #[derive(Clone, Debug)]
 pub struct Update {
@@ -58,7 +63,7 @@ impl Update {
         match self.source {
             Provider::Store(_) => "App Store",
             Provider::Sparkle(_) => "Sparkle",
-            Provider::GitHub(_) => "GitHub",
+            Provider::GitHub(..) => "GitHub",
         }
     }
     pub fn open_hint(&self) -> String {
@@ -73,7 +78,7 @@ impl Update {
         let mut open = Command::new("/usr/bin/open");
         match &self.source {
             Provider::Store(id) => open.arg(format!("macappstore://apps.apple.com/app/id{id}")),
-            Provider::GitHub(repo) => {
+            Provider::GitHub(repo, _) => {
                 open.arg(format!("https://github.com/{repo}/releases/latest"))
             }
             Provider::Sparkle(path) => {
@@ -102,6 +107,7 @@ pub struct Report {
     pub updates: Vec<Update>,
     pub notes: Vec<String>,
     checked: usize,
+    pub waiting: HashSet<String>,
 }
 
 fn mas() -> Option<&'static str> {
@@ -275,7 +281,10 @@ fn probe(app: &Candidate, options: Options, system: &str) -> Option<(String, Pro
     if options.github
         && let Some(repo) = &app.repo
     {
-        return Some((feeds::release(repo)?, Provider::GitHub(repo.clone())));
+        return Some((
+            feeds::release(repo)?,
+            Provider::GitHub(repo.clone(), app.path.clone()),
+        ));
     }
     None
 }

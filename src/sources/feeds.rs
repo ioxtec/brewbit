@@ -1,4 +1,4 @@
-//! Treat remote versions as display hints only. Never return enclosure URLs.
+//! Restrict remote metadata and downloads to validated public HTTPS endpoints.
 use std::{
     net::{IpAddr, ToSocketAddrs},
     process::Command,
@@ -30,6 +30,17 @@ pub fn newer(target: &str, current: &str) -> bool {
 }
 
 fn sparkle(text: &str, system: &str, same_build: bool) -> Option<String> {
+    best(text, system, same_build).map(|item| item.version)
+}
+
+struct Item {
+    version: String,
+    url: String,
+    signature: Option<String>,
+    length: Option<u64>,
+    automatic: bool,
+}
+fn best(text: &str, system: &str, same_build: bool) -> Option<Item> {
     let doc = roxmltree::Document::parse_with_options(
         text,
         roxmltree::ParsingOptions {
@@ -85,7 +96,18 @@ fn sparkle(text: &str, system: &str, same_build: bool) -> Option<String> {
                         .or_else(|| attr("version"))
                         .filter(|v| v.contains('.'))
                 })?;
-            Some((version(display)?, display.to_owned()))
+            Some((
+                version(display)?,
+                Item {
+                    version: display.to_owned(),
+                    url: attr("url")?.into(),
+                    signature: attr("edSignature").map(str::to_owned),
+                    length: attr("length").and_then(|v| v.parse().ok()),
+                    automatic: child("minimumAutoupdateVersion").is_none()
+                        && child("phasedRolloutInterval").is_none()
+                        && attr("deltaFrom").is_none(),
+                },
+            ))
         })
         .max_by(|a, b| a.0.cmp(&b.0))
         .map(|(_, v)| v)
@@ -155,11 +177,16 @@ fn asset_redirect(from: &str, to: &str) -> bool {
         )
 }
 
-fn fetch(url: &str) -> Option<Vec<u8>> {
-    let deadline = Instant::now() + Duration::from_secs(5);
+pub(super) fn fetch(url: &str) -> Option<Vec<u8>> {
+    transfer(url, None)
+}
+
+const MAX_ZIP: u64 = 512 * 1024 * 1024;
+fn transfer(url: &str, file: Option<&std::path::Path>) -> Option<Vec<u8>> {
+    let deadline = Instant::now() + Duration::from_secs(if file.is_some() { 180 } else { 5 });
     let mut current = url.to_owned();
     for _ in 0..3 {
-        let output = request(&current, deadline)?;
+        let output = request(&current, deadline, file)?;
         let split = output.iter().rposition(|b| *b == b'\n')?;
         let (status, next) = std::str::from_utf8(&output[split + 1..])
             .ok()?
@@ -175,7 +202,7 @@ fn fetch(url: &str) -> Option<Vec<u8>> {
     None
 }
 
-fn request(url: &str, deadline: Instant) -> Option<Vec<u8>> {
+fn request(url: &str, deadline: Instant, file: Option<&std::path::Path>) -> Option<Vec<u8>> {
     let domain = host(url)?;
     let address = (domain, 443)
         .to_socket_addrs()
@@ -202,9 +229,13 @@ fn request(url: &str, deadline: Instant) -> Option<Vec<u8>> {
     if remaining.as_millis() == 0 {
         return None;
     }
-    let result = Command::new("/usr/bin/curl")
+    let mut cmd = Command::new("/usr/bin/curl");
+    cmd.arg("-q");
+    if let Some(path) = file {
+        cmd.arg("--output").arg(path);
+    }
+    let result = cmd
         .args([
-            "-q",
             "-gfs",
             "--noproxy",
             "*",
@@ -217,7 +248,7 @@ fn request(url: &str, deadline: Instant) -> Option<Vec<u8>> {
             "--write-out",
             "\n%{http_code}\t%{redirect_url}",
             "--max-filesize",
-            "1048576",
+            &if file.is_some() { MAX_ZIP } else { 1048576 }.to_string(),
             "--user-agent",
             concat!("Brewbit/", env!("CARGO_PKG_VERSION")),
             "--",
@@ -270,6 +301,132 @@ pub fn release(repo: &str) -> Option<String> {
     github(&fetch(&format!(
         "https://api.github.com/repos/{repo}/releases/latest"
     ))?)
+}
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use ring::{digest, signature};
+use std::path::Path;
+
+pub(super) struct Asset {
+    url: String,
+    length: u64,
+    proof: Proof,
+}
+enum Proof {
+    Sparkle(Vec<u8>, Vec<u8>),
+    GitHub(String),
+}
+fn signed(key: &[u8], bytes: &[u8], sig: &[u8]) -> bool {
+    signature::UnparsedPublicKey::new(&signature::ED25519, key)
+        .verify(bytes, sig)
+        .is_ok()
+}
+fn signed_feed<'a>(text: &'a str, key: &[u8]) -> Option<&'a str> {
+    let (body, footer) = text.rsplit_once("<!-- sparkle-signatures:")?;
+    let field = |name: &str| {
+        footer
+            .lines()
+            .find_map(|line| line.strip_prefix(name))
+            .map(str::trim)
+    };
+    let sig = STANDARD.decode(field("edSignature:")?).ok()?;
+    (footer.trim_end().ends_with("-->")
+        && field("length:")?.parse::<usize>().ok()? == body.len()
+        && signed(key, body.as_bytes(), &sig))
+    .then_some(body)
+}
+pub(super) fn sparkle_asset(info: &plist::Dictionary, system: &str, latest: &str) -> Option<Asset> {
+    let text = String::from_utf8(fetch(info.get("SUFeedURL")?.as_string()?)?).ok()?;
+    sparkle_zip(info, system, latest, &text)
+}
+fn sparkle_zip(info: &plist::Dictionary, system: &str, latest: &str, text: &str) -> Option<Asset> {
+    let field = |k: &str| info.get(k)?.as_string();
+    let key = STANDARD.decode(field("SUPublicEDKey")?).ok()?;
+
+    let text = if info.get("SURequireSignedFeed").and_then(|v| v.as_boolean()) == Some(true)
+        || text.contains("<!-- sparkle-signatures:")
+    {
+        signed_feed(text, &key)?
+    } else {
+        text
+    };
+    let item = best(
+        text,
+        system,
+        field("CFBundleVersion") == field("CFBundleShortVersionString"),
+    )?;
+    if !item.automatic || item.version != latest || !item.url.split('?').next()?.ends_with(".zip") {
+        return None;
+    }
+    Some(Asset {
+        url: item.url,
+        length: item.length?,
+        proof: Proof::Sparkle(key, STANDARD.decode(item.signature?).ok()?),
+    })
+}
+pub(super) fn github_asset(repo: &str, latest: &str) -> Option<Asset> {
+    let bytes = fetch(&format!(
+        "https://api.github.com/repos/{repo}/releases/latest"
+    ))?;
+    github_zip(repo, latest, &bytes)
+}
+fn github_zip(repo: &str, latest: &str, bytes: &[u8]) -> Option<Asset> {
+    if github(bytes)? != latest {
+        return None;
+    }
+    let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let prefix = format!(
+        "https://github.com/{repo}/releases/download/{}/",
+        json["tag_name"].as_str()?
+    );
+    let mut assets = json["assets"].as_array()?.iter().filter_map(|a| {
+        let name = a["name"].as_str()?.to_ascii_lowercase();
+        let url = a["browser_download_url"].as_str()?;
+        let sha = a["digest"].as_str()?.strip_prefix("sha256:")?;
+        if !url.starts_with(&prefix)
+            || !name.ends_with(".zip")
+            || !["mac", "darwin", "osx"].iter().any(|s| name.contains(s))
+            || ["intel", "x64", "x86", "windows", "linux", "symbols", "dsym"]
+                .iter()
+                .any(|s| name.contains(s))
+        {
+            return None;
+        }
+        Some(Asset {
+            url: url.into(),
+            length: a["size"].as_u64()?,
+            proof: Proof::GitHub(sha.into()),
+        })
+    });
+    let first = assets.next()?;
+    assets.next().is_none().then_some(first)
+}
+impl Asset {
+    pub(super) fn download(self, path: &Path) -> Option<()> {
+        if !(1..=MAX_ZIP).contains(&self.length) {
+            return None;
+        }
+        transfer(&self.url, Some(path))?;
+        self.verify(path)
+    }
+    fn verify(&self, path: &Path) -> Option<()> {
+        if path.metadata().ok()?.len() != self.length || self.length > MAX_ZIP {
+            return None;
+        }
+        let data = std::fs::read(path).ok()?;
+        match &self.proof {
+            Proof::Sparkle(key, sig) => signed(key, &data, sig),
+            Proof::GitHub(sha) => {
+                digest::digest(&digest::SHA256, &data)
+                    .as_ref()
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
+                    == *sha
+            }
+        }
+        .then_some(())
+    }
 }
 
 #[cfg(test)]
@@ -357,4 +514,48 @@ fn public_feeds() {
         )
         .is_some()
     );
+}
+
+#[test]
+fn github_requires_unambiguous_asset_and_matching_digest() {
+    let asset = serde_json::json!({"browser_download_url":"https://github.com/x/y/releases/download/v2/mac.zip","name":"mac.zip","size":3,"digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"});
+    let release = |assets: Vec<serde_json::Value>| {
+        serde_json::json!({"tag_name":"v2","prerelease":false,"draft":false,"assets":assets})
+            .to_string()
+    };
+    let data = release(vec![asset.clone()]);
+    assert!(github_zip("x/z", "2", data.as_bytes()).is_none());
+    assert!(github_zip("x/y", "3", data.as_bytes()).is_none());
+    assert!(github_zip("x/y", "2", release(vec![asset.clone(), asset]).as_bytes()).is_none());
+    let zip = github_zip("x/y", "2", data.as_bytes()).unwrap();
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), b"abc").unwrap();
+    assert!(zip.verify(file.path()).is_some());
+    std::fs::write(file.path(), b"abd").unwrap();
+    assert!(zip.verify(file.path()).is_none());
+}
+
+#[test]
+#[ignore = "Requires a local signed app, its Sparkle feed and matching release ZIP"]
+fn signed_fixture() {
+    let path = |key| std::path::PathBuf::from(std::env::var(key).unwrap());
+    let info = super::metadata(&path("FIXTURE_APP")).unwrap();
+    let text = std::fs::read_to_string(path("FIXTURE_FEED")).unwrap();
+    let latest = info["CFBundleShortVersionString"].as_string().unwrap();
+    let asset = sparkle_zip(&info, "26.0", latest, &text).expect("signed feed");
+    assert!(
+        sparkle_zip(
+            &info,
+            "26.0",
+            latest,
+            &text.replacen("<title>", "<title>!", 1)
+        )
+        .is_none()
+    );
+    let zip = path("FIXTURE_ZIP");
+    asset.verify(&zip).expect("archive signature");
+    let stage = tempfile::tempdir().unwrap();
+    let app = super::archive::unpack(&zip, stage.path()).expect("extract");
+    super::install::team(&app).expect("Developer ID");
+    super::install::compatible(&app, "26.0").expect("architecture and Gatekeeper");
 }

@@ -18,6 +18,7 @@ pub enum Stage {
 
 pub enum Event {
     Sources,
+    SourceUpdate(String),
     Scanning,
     Queue(Vec<Package>),
     Step(usize, Stage),
@@ -106,6 +107,9 @@ impl Dashboard {
 
     pub fn apply(&mut self, event: Event) {
         match event {
+            Event::SourceUpdate(name) => {
+                self.subtitle = tr::installing_app(&name);
+            }
             Event::Sources => {
                 self.running = false;
                 self.title = tr::sources_title().into();
@@ -192,6 +196,7 @@ impl Dashboard {
             })
             .collect();
         let (_, total) = self.count();
+        let total = total + self.sources.updates.len();
         self.title = if s.needs_admin {
             tr::auth_required().into()
         } else if s.failed {
@@ -200,14 +205,10 @@ impl Dashboard {
             tr::pending(total)
         } else if !self.queue.is_empty() {
             tr::pinned_left().into()
+        } else if !self.sources.notes.is_empty() {
+            tr::sources_partial().into()
         } else {
-            if !self.sources.updates.is_empty() {
-                tr::pending(self.sources.updates.len())
-            } else if !self.sources.notes.is_empty() {
-                tr::sources_partial().into()
-            } else {
-                tr::current().into()
-            }
+            tr::current().into()
         };
         self.subtitle = if let Some(reason) = s.deferred {
             use crate::brew::Wait;

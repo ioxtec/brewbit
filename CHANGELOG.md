@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Include selected Mac App Store, Sparkle and GitHub updates in scheduled installations and Update Now. Existing monitoring preferences stay read-only until installation is enabled.
+- Verify compatible signed applications, defer running apps and keep unsupported releases accessible at their source. Mac App Store updates require prior authorization for mas.
+- Hold an app or skip a version across external providers and review attempts in history.
+
 ## 1.1.0
 
 - Search installed Homebrew casks, Mac App Store apps and standalone apps in /Applications and ~/Applications together.

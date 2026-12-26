@@ -17,6 +17,17 @@ impl Rule {
             version: skip.then(|| p.current_version.clone()),
         }
     }
+    pub fn external(u: &crate::sources::Update, skip: bool) -> Self {
+        Self {
+            name: format!("app:{}", u.bundle),
+            cask: true,
+            version: skip.then(|| u.latest.clone()),
+        }
+    }
+    pub fn excludes(&self, u: &crate::sources::Update) -> bool {
+        self.name.strip_prefix("app:") == Some(u.bundle.as_str())
+            && self.version.as_ref().is_none_or(|v| v == &u.latest)
+    }
     pub fn matches(&self, p: &Package) -> bool {
         self.name == p.name
             && self.cask == p.is_app()
@@ -26,6 +37,13 @@ impl Rule {
                 .is_none_or(|v| v == &p.current_version)
     }
     pub fn title(&self) -> String {
+        if let Some(id) = self.name.strip_prefix("app:") {
+            return format!(
+                "{} · {}",
+                id,
+                self.version.as_deref().unwrap_or(tr::pinned())
+            );
+        }
         let kind = if self.cask { "cask" } else { "formula" };
         format!(
             "{} · {} · {}",
