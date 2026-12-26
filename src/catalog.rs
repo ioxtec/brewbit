@@ -306,10 +306,19 @@ impl Library {
 }
 
 pub fn install(app: &App) -> Result<String, String> {
+    install_recorded(app, true)
+}
+pub fn install_queued(app: &App) -> Result<String, String> {
+    if app.status != Status::Available {
+        return Err(tr::unavailable().into());
+    }
+    install_recorded(app, false)
+}
+fn install_recorded(app: &App, interactive: bool) -> Result<String, String> {
     use crate::activity::{Entry, Kind, Status};
     let start = std::time::Instant::now();
     let mut external = false;
-    let result = install_inner(app, &mut external);
+    let result = install_inner(app, &mut external, interactive);
     let mut entry = Entry::new(
         Kind::Install,
         &app.token,
@@ -324,7 +333,7 @@ pub fn install(app: &App) -> Result<String, String> {
     result
 }
 
-fn install_inner(app: &App, external: &mut bool) -> Result<String, String> {
+fn install_inner(app: &App, external: &mut bool, interactive: bool) -> Result<String, String> {
     if !token_ok(&app.token) || !matches!(app.status, Status::Available | Status::Adopt) {
         return Err(tr::unavailable().into());
     }
@@ -349,6 +358,9 @@ fn install_inner(app: &App, external: &mut bool) -> Result<String, String> {
     let path = brew::log_path().with_file_name("Brewbit-install.log");
     let _ = fs::write(&path, [output.stdout, output.stderr].concat());
     if authorization && !output.status.success() {
+        if !interactive {
+            return Err(tr::auth_required().into());
+        }
         *external = true;
         return interactive_install(&app.token).map_err(|e| e.to_string());
     }

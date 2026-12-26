@@ -425,10 +425,10 @@ message!(
 );
 message!(
     catalog_hint,
-    "Search the official Homebrew app catalog.",
-    "Przeszukuj oficjalny katalog aplikacji Homebrew.",
-    "Durchsuche den offiziellen Homebrew-App-Katalog.",
-    "Busca en el catálogo oficial de apps de Homebrew."
+    "Save favorites with ♥ or use + to queue apps. Search for Photoshop to see alternatives.",
+    "Serce zapisuje ulubione, a plus dodaje do kolejki. Wpisz Photoshop, by znaleźć zamienniki.",
+    "♥ speichert Favoriten, + fügt Apps zur Liste hinzu. Suche Photoshop für Alternativen.",
+    "Usa ♥ para guardar favoritas y + para añadir a la cola. Busca Photoshop para ver alternativas."
 );
 message!(
     installed_count(count),
@@ -1962,4 +1962,117 @@ message!(
     "Zaznacz co najmniej jedną pozycję",
     "Mindestens einen Eintrag auswählen",
     "Selecciona al menos un elemento"
+);
+
+message!(
+    all_apps,
+    "All collections",
+    "Wszystkie kolekcje",
+    "Alle Sammlungen",
+    "Todas las colecciones"
+);
+message!(
+    saved_apps,
+    "Favorites",
+    "Ulubione",
+    "Favoriten",
+    "Favoritas"
+);
+message!(
+    install_queue,
+    "Install queue",
+    "Kolejka instalacji",
+    "Installationsliste",
+    "Cola de instalación"
+);
+message!(
+    free_apps,
+    "Free picks",
+    "Bezpłatne propozycje",
+    "Kostenlose Auswahl",
+    "Selección gratuita"
+);
+message!(
+    open_apps,
+    "Open source picks",
+    "Wybór open source",
+    "Open-Source-Auswahl",
+    "Código abierto"
+);
+message!(
+    alternatives,
+    "Alternatives",
+    "Zamienniki",
+    "Alternativen",
+    "Alternativas"
+);
+message!(
+    creative_apps,
+    "Creative studio",
+    "Studio kreatywne",
+    "Kreativstudio",
+    "Estudio creativo"
+);
+message!(
+    office_apps,
+    "Work and study",
+    "Praca i nauka",
+    "Arbeit und Studium",
+    "Trabajo y estudio"
+);
+message!(
+    daily_apps,
+    "Mac essentials",
+    "Niezbędnik Maca",
+    "Mac-Grundausstattung",
+    "Esenciales para Mac"
+);
+message!(
+    instead_of(name),
+    "Alternative to {}",
+    "Zamiennik dla {}",
+    "Alternative zu {}",
+    "Alternativa a {}"
+);
+message!(
+    queue_result(done, total),
+    "Installed {} of {}",
+    "Zainstalowano {} z {}",
+    "{} von {} installiert",
+    "Instaladas {} de {}"
+);
+message!(
+    queue_hint,
+    "Review the list. Apps needing administrator access must be installed individually.",
+    "Sprawdź listę. Aplikacje wymagające uprawnień administratora zainstaluj pojedynczo.",
+    "Liste prüfen. Apps mit Adminrechten einzeln installieren.",
+    "Revisa la lista. Instala por separado las apps que requieren permisos de administrador."
+);
+message!(
+    add_queue,
+    "Add to queue",
+    "Dodaj do kolejki",
+    "Zur Liste hinzufügen",
+    "Añadir a la cola"
+);
+message!(
+    remove_queue,
+    "Remove from queue",
+    "Usuń z kolejki",
+    "Von der Liste entfernen",
+    "Quitar de la cola"
+);
+message!(
+    add_saved,
+    "Add to favorites",
+    "Dodaj do ulubionych",
+    "Zu Favoriten hinzufügen",
+    "Añadir a favoritas"
+);
+message!(
+    remove_saved,
+    "Remove from favorites",
+    "Usuń z ulubionych",
+    "Aus Favoriten entfernen",
+    "Quitar de favoritas"
 );

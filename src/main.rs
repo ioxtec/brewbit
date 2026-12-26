@@ -24,6 +24,7 @@ mod security;
 mod security_ui;
 mod settings;
 mod sources;
+mod storefront;
 mod tool_icons;
 mod uninstall;
 mod updater;

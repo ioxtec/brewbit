@@ -63,10 +63,10 @@
 - [x] Offer selective developer cleanup for Xcode DerivedData, Cargo archives, npm caches and Docker Desktop logs.
 
 ## 1.3.2 — App browser
-- [ ] Build a native storefront with icons, descriptions, screenshots and ratings where available.
-- [ ] Add themed collections and favorites.
-- [ ] Suggest alternatives to paid software and filter free and open source apps.
-- [ ] Queue multiple installations.
+- [x] Build a native storefront with icons, descriptions, screenshots and ratings where available.
+- [x] Add themed collections and favorites.
+- [x] Suggest alternatives to paid software and filter free and open source apps.
+- [x] Queue multiple installations.
 
 ## 1.3.3 — Security and privacy
 - [ ] Show developer, signature and notarization details.

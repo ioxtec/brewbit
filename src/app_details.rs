@@ -1,4 +1,5 @@
 //! Native detail view. Remote information is optional and never controls installation.
+mod store;
 use crate::{
     browser::frame,
     catalog::{App, Status},
@@ -20,6 +21,7 @@ use std::{
 
 #[derive(Default)]
 struct Extra {
+    rating: Option<String>,
     license: Option<String>,
     releases: Vec<String>,
     screenshot: Option<Vec<u8>>,
@@ -168,6 +170,7 @@ fn load(repo: String) -> Extra {
         let image = s.spawn(|| screenshot(&repo));
         let tags = s.spawn(|| release_feed(&repo));
         Extra {
+            rating: None,
             license: license(&repo),
             releases: tags.join().unwrap_or_default(),
             screenshot: image.join().ok().flatten(),
@@ -175,7 +178,26 @@ fn load(repo: String) -> Extra {
     })
 }
 
+#[derive(Clone, PartialEq)]
+struct Request {
+    repo: Option<String>,
+    store: Option<(u64, &'static str)>,
+}
+impl Request {
+    fn fetch(self) -> Extra {
+        let mut extra = self.repo.map(load).unwrap_or_default();
+        if let Some(listing) = self.store.and_then(store::load) {
+            extra.rating = listing.rating;
+            if extra.screenshot.is_none() {
+                extra.screenshot = listing.screenshot;
+            }
+        }
+        extra
+    }
+}
+
 pub struct Details {
+    rating: Retained<NSTextField>,
     view: Retained<NSView>,
     icon: Retained<NSImageView>,
     title: Retained<NSTextField>,
@@ -190,8 +212,8 @@ pub struct Details {
     uninstall: Retained<NSButton>,
     home: Retained<NSButton>,
     source: Retained<NSButton>,
-    repo: RefCell<Option<String>>,
-    job: RefCell<Option<(String, JoinHandle<Extra>)>>,
+    request: RefCell<Option<Request>>,
+    job: RefCell<Option<(Request, JoinHandle<Extra>)>>,
 }
 impl Details {
     pub fn new(parent: &NSView, target: &AnyObject) -> Self {
@@ -246,7 +268,9 @@ impl Details {
         let history = (0..5)
             .map(|i| label(387., 158. - i as f64 * 24., 280., "", 12., false))
             .collect();
+        let rating = label(387., 26., 279., "", 12., true);
         Self {
+            rating,
             view,
             icon,
             title,
@@ -261,7 +285,7 @@ impl Details {
             uninstall,
             home,
             source,
-            repo: Default::default(),
+            request: Default::default(),
             job: Default::default(),
         }
     }
@@ -299,24 +323,36 @@ impl Details {
         }));
         self.action
             .setEnabled(!busy && matches!(app.status, Status::Available | Status::Adopt));
-        self.repo.replace(app.repo.clone());
+        let request = Request {
+            repo: app.repo.clone(),
+            store: if app.status != Status::Standalone {
+                store::listing(&app.token)
+            } else {
+                None
+            },
+        };
+        self.request.take();
         self.source.setEnabled(app.repo.is_some());
         self.paint(Extra::default());
-        if let Some(repo) = &app.repo {
+        if request.repo.is_some() || request.store.is_some() {
             self.empty
                 .setStringValue(&NSString::from_str(tr::fetching_info()));
-            self.start(repo);
+            self.start(&request);
+            self.request.replace(Some(request));
         }
     }
-    fn start(&self, repo: &str) {
+    fn start(&self, request: &Request) {
         if self.pending() {
             return;
         }
-        let slug = repo.to_owned();
+        let key = request.clone();
         self.job
-            .replace(Some((slug.clone(), thread::spawn(move || load(slug)))));
+            .replace(Some((key.clone(), thread::spawn(move || key.fetch()))));
     }
     fn paint(&self, extra: Extra) {
+        self.rating.setStringValue(&NSString::from_str(
+            extra.rating.as_deref().unwrap_or_default(),
+        ));
         self.license.setStringValue(&NSString::from_str(&format!(
             "{} · {}",
             tr::license_name(),
@@ -352,7 +388,7 @@ impl Details {
             return;
         }
         let (slug, job) = self.job.take().unwrap();
-        if let Some(current) = self.repo.borrow().as_ref() {
+        if let Some(current) = self.request.borrow().as_ref() {
             if *current == slug {
                 self.paint(job.join().unwrap_or_default())
             } else {
@@ -361,11 +397,11 @@ impl Details {
         }
     }
     pub fn hide(&self) {
-        self.repo.take();
+        self.request.take();
         self.view.setHidden(true);
     }
     pub fn open_repo(&self) {
-        if let Some(repo) = self.repo.borrow().as_ref()
+        if let Some(repo) = self.request.borrow().as_ref().and_then(|r| r.repo.as_ref())
             && let Some(url) =
                 NSURL::URLWithString(&NSString::from_str(&format!("https://github.com/{repo}")))
         {

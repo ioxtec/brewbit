@@ -55,6 +55,8 @@ struct Row {
     name: Retained<NSTextField>,
     desc: Retained<NSTextField>,
     info: Retained<NSTextField>,
+    favorite: Retained<NSButton>,
+    queue: Retained<NSButton>,
     details: Retained<NSButton>,
     home: Retained<NSButton>,
     launch: Retained<NSButton>,
@@ -62,6 +64,9 @@ struct Row {
 }
 
 pub struct Browser {
+    pub shelf: RefCell<crate::storefront::Shelf>,
+    collection: Retained<objc2_app_kit::NSPopUpButton>,
+    checkout: Retained<NSButton>,
     pub inventory: RefCell<crate::inventory::Inventory>,
     inventory_controls: Vec<Retained<NSButton>>,
     icons: RefCell<crate::icons::CatalogIcons>,
@@ -199,6 +204,23 @@ impl Browser {
         }
 
         view.addSubview(&search);
+        use objc2_app_kit::NSPopUpButton;
+        let collection = NSPopUpButton::initWithFrame_pullsDown(
+            NSPopUpButton::alloc(mtm),
+            frame(444., 502., 221., 29.),
+            false,
+        );
+        for title in crate::storefront::filters() {
+            collection.addItemWithTitle(&NSString::from_str(title));
+        }
+        // SAFETY: The menu controller owns the browser and implements filterApps:.
+        unsafe {
+            collection.setTarget(Some(target));
+            collection.setAction(Some(sel!(filterApps:)));
+        }
+        view.addSubview(&collection);
+        let checkout = button(&view, "", frame(433., 7., 232., 30.), sel!(installQueue:));
+        checkout.setHidden(true);
         let inventory_controls = (0..4)
             .map(|i| {
                 let control = button(
@@ -266,6 +288,22 @@ impl Browser {
             let desc = label(&container, frame(78., 23., 344., 18.), false, 12.);
             let info = label(&container, frame(78., 6., 344., 17.), false, 11.);
             info.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            let favorite = crate::icons::icon_button(
+                &container,
+                target,
+                frame(393., 20., 30., 30.),
+                "heart",
+                tr::add_saved(),
+                sel!(favoriteApp:),
+            );
+            let queue = crate::icons::icon_button(
+                &container,
+                target,
+                frame(495., 20., 30., 30.),
+                "plus.circle",
+                tr::add_queue(),
+                sel!(queueApp:),
+            );
             let details = crate::icons::icon_button(
                 &container,
                 target,
@@ -302,15 +340,20 @@ impl Browser {
                 name,
                 desc,
                 info,
+                favorite,
+                queue,
                 details,
                 home,
                 launch,
                 action,
             });
         }
-        let counter = label(&view, frame(25., 11., 630., 23.), false, 12.);
+        let counter = label(&view, frame(25., 11., 397., 23.), false, 12.);
         counter.setTextColor(Some(&NSColor::secondaryLabelColor()));
         Self {
+            shelf: RefCell::new(crate::storefront::Shelf::load()),
+            collection,
+            checkout,
             inventory: Default::default(),
             inventory_controls,
             icons: Default::default(),
@@ -349,6 +392,57 @@ impl Browser {
         self.filter();
     }
 
+    pub fn toggle_pick(&self, tag: isize, favorite: bool) {
+        {
+            let lib = self.library.borrow();
+            let Some(app) = lib.apps.get(tag as usize) else {
+                return;
+            };
+            if app.status == Status::Standalone {
+                return;
+            }
+            if favorite {
+                self.shelf.borrow_mut().favorite(&app.token);
+            } else if !self.busy.get() {
+                self.shelf.borrow_mut().toggle(app);
+            }
+        }
+        self.draw(false);
+    }
+    pub fn confirm_queue(&self, mtm: MainThreadMarker) -> Option<Vec<App>> {
+        if self.busy.get() {
+            return None;
+        }
+        let apps: Vec<App> = {
+            let lib = self.library.borrow();
+            self.shelf
+                .borrow()
+                .queue
+                .iter()
+                .map(|t| {
+                    lib.apps
+                        .iter()
+                        .find(|a| a.status == Status::Available && &a.token == t)
+                        .cloned()
+                })
+                .collect::<Option<_>>()?
+        };
+        if apps.is_empty() {
+            return None;
+        }
+        let alert = NSAlert::new(mtm);
+        alert.setMessageText(&NSString::from_str(tr::install_queue()));
+        alert.setInformativeText(&NSString::from_str(tr::queue_hint()));
+        let rows: Vec<_> = apps
+            .iter()
+            .map(|a| format!("{} · {} · {}", a.name, a.version, a.token))
+            .collect();
+        alert.setAccessoryView(Some(&crate::cleanup_ui::list(mtm, &rows)));
+        alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
+        alert.addButtonWithTitle(&NSString::from_str(tr::install()));
+        (alert.runModal() == NSAlertFirstButtonReturn + 1).then_some(apps)
+    }
+
     pub fn refresh_ranking(&self) {
         if self.section.get() == 1 && self.ranking.borrow().is_none() {
             self.ranking
@@ -366,6 +460,28 @@ impl Browser {
         self.section.set(0);
         self.filter();
         assert!(self.inventory_controls.iter().all(|c| c.isHidden()));
+        assert_eq!(
+            self.collection.numberOfItems() as usize,
+            crate::storefront::filters().len()
+        );
+        let index=serde_json::from_str(r#"{"metadata":{"generated_at":1},"casks":{"krita":{"names":["Krita"],"version":"1.0","tap_string":"homebrew/cask","raw_artifacts":[[":app",["Krita.app"]]]}}}"#).unwrap();
+        self.library
+            .replace(crate::catalog::build(index, Default::default(), &[]));
+        self.busy.set(false);
+        self.search.setStringValue(ns_string!("Photoshop"));
+        self.filter();
+        assert_eq!(self.results.borrow().len(), 1);
+        self.toggle_pick(0, false);
+        assert!(!self.checkout.isHidden());
+        self.collection.selectItemAtIndex(2);
+        self.search.setStringValue(ns_string!(""));
+        self.filter();
+        assert_eq!(self.results.borrow().len(), 1);
+        self.toggle_pick(0, false);
+        assert!(self.checkout.isHidden() && self.results.borrow().is_empty());
+        self.collection.selectItemAtIndex(0);
+        self.library.replace(Default::default());
+        self.filter();
     }
 
     pub fn inventory_option(&self, tag: usize) {
@@ -427,6 +543,7 @@ impl Browser {
         let Some(app) = lib.apps.get(id) else { return };
         self.heading
             .setStringValue(&NSString::from_str(tr::app_info()));
+        self.checkout.setHidden(true);
         self.scroll.setHidden(true);
         self.counter.setHidden(true);
         self.details.show(app, id, self.busy.get());
@@ -437,6 +554,8 @@ impl Browser {
             crate::discovery::sections()[self.section.get()].0,
         ));
         self.details.hide();
+        self.checkout
+            .setHidden(self.shelf.borrow().queue.is_empty());
         self.scroll.setHidden(false);
         self.counter.setHidden(false);
     }
@@ -548,6 +667,15 @@ impl Browser {
         let lib = self.library.borrow();
         let section = self.section.get();
         self.inventory_controls(section == 3);
+        self.collection.setHidden(section != 0);
+        if section == 0 {
+            self.search.setFrame(frame(24., 502., 414., 29.));
+        }
+        let n = self.shelf.borrow().queue.len();
+        self.checkout
+            .setTitle(&NSString::from_str(&format!("{} ({n})…", tr::install())));
+        self.checkout.setHidden(n == 0 || self.scroll.isHidden());
+        self.checkout.setEnabled(!self.busy.get());
         if section == 3 {
             self.inventory.borrow_mut().start(&lib);
             if self.inventory.borrow().pending() && !self.busy.get() {
@@ -578,7 +706,28 @@ impl Browser {
             5 => Some(Status::Adopt),
             _ => None,
         };
-        let mut ids = lib.results(&self.search.stringValue().to_string(), filter);
+        let query = self.search.stringValue().to_string();
+        let mut ids = lib.results(&query, filter);
+        if section == 0 {
+            let filter = self.collection.indexOfSelectedItem();
+            let query = query.trim().to_lowercase();
+            if !query.is_empty() && matches!(filter, 0 | 5) {
+                for (id, app) in lib.apps.iter().enumerate() {
+                    if app.status != Status::Standalone
+                        && crate::storefront::alternative(&app.token)
+                            .is_some_and(|p| p.to_lowercase().contains(&query))
+                        && !ids.contains(&id)
+                    {
+                        ids.push(id);
+                    }
+                }
+            }
+            let shelf = self.shelf.borrow();
+            ids.retain(|&id| shelf.matches(filter, &lib.apps[id].token));
+            if filter == 2 {
+                ids.sort_by_key(|&id| shelf.queue.iter().position(|t| *t == lib.apps[id].token));
+            }
+        }
         crate::discovery::narrow(
             &mut ids,
             &lib.apps,
@@ -642,6 +791,55 @@ impl Browser {
             ));
             let id = ids[position];
             let app = &lib.apps[id];
+            let installed = self.section.get() == 3;
+            let shelf = self.shelf.borrow();
+            let saved = shelf.favorites.contains(&app.token);
+            let queued = shelf.queue.contains(&app.token);
+            row.favorite.setHidden(installed);
+            row.queue.setHidden(app.status != Status::Available);
+            row.queue.setEnabled(!self.busy.get());
+            for (button, symbol, hint) in [
+                (
+                    &row.favorite,
+                    if saved { "heart.fill" } else { "heart" },
+                    if saved {
+                        tr::remove_saved()
+                    } else {
+                        tr::add_saved()
+                    },
+                ),
+                (
+                    &row.queue,
+                    if queued {
+                        "checkmark.circle.fill"
+                    } else {
+                        "plus.circle"
+                    },
+                    if queued {
+                        tr::remove_queue()
+                    } else {
+                        tr::add_queue()
+                    },
+                ),
+            ] {
+                button.setTag(id as isize);
+                let label = NSString::from_str(&format!("{hint} · {}", app.name));
+                button.setToolTip(Some(&label));
+                button.setAccessibilityLabel(Some(&label));
+                button.setImage(
+                    objc2_app_kit::NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                        &NSString::from_str(symbol),
+                        None,
+                    )
+                    .as_deref(),
+                );
+            }
+            for field in [&row.name, &row.desc, &row.info] {
+                field.setFrameSize(NSSize::new(
+                    if installed { 344. } else { 310. },
+                    field.frame().size.height,
+                ));
+            }
             row.name.setStringValue(&NSString::from_str(&app.name));
             row.name.setToolTip(None);
             row.info.setTextColor(Some(&NSColor::secondaryLabelColor()));
@@ -651,6 +849,15 @@ impl Browser {
                 "{}   ·   {}   ·   {}",
                 app.token, app.version, app.homepage
             )));
+            if self.section.get() == 0
+                && let Some(product) = crate::storefront::alternative(&app.token)
+            {
+                row.info.setStringValue(&NSString::from_str(&format!(
+                    "{} · {}",
+                    tr::instead_of(product),
+                    app.version
+                )));
+            }
             row.info.setToolTip(Some(&row.info.stringValue()));
             if self.section.get() == 3 {
                 let path = app

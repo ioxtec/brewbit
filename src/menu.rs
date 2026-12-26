@@ -155,15 +155,23 @@ define_class!(
             let app=self.browser().library.borrow().apps.get(sender.tag() as usize).cloned();
             if let Some(app)=app{self.maintenance(Task::Inspect(app));}
         }
+        #[unsafe(method(favoriteApp:))]
+        fn favorite(&self,sender:&NSButton){self.browser().toggle_pick(sender.tag(),true);}
+        #[unsafe(method(queueApp:))]
+        fn queue_app(&self,sender:&NSButton){self.browser().toggle_pick(sender.tag(),false);}
+        #[unsafe(method(installQueue:))]
+        fn install_queue(&self,_sender:&NSButton){
+            if let Some(apps)=self.browser().confirm_queue(self.mtm()){self.library_job(apps,true);}
+        }
         #[unsafe(method(installApp:))]
         fn install(&self, sender:&NSButton) {
             if let Some(app)=self.browser().select(sender.tag(),self.mtm()){
-                self.library_job(Some(app));
+                self.library_job(vec![app],false);
             }
         }
 
         #[unsafe(method(refreshApps:))]
-        fn refresh(&self, _sender:&AnyObject) { self.browser().refresh_ranking();self.library_job(None); }
+        fn refresh(&self, _sender:&AnyObject) { self.browser().refresh_ranking();self.library_job(vec![],false); }
 
         #[unsafe(method(installLog:))]
         fn install_log(&self, _sender:&AnyObject) {
@@ -445,7 +453,7 @@ impl Controller {
     fn open_browser(&self, suggestions: bool) {
         self.ivars().panel.close();
         self.browser().show(suggestions, self.mtm());
-        self.library_job(None);
+        self.library_job(vec![], false);
     }
 
     fn maintenance(&self, task: Task) {
@@ -511,12 +519,14 @@ impl Controller {
         }
     }
 
-    fn library_job(&self, app: Option<App>) {
+    fn library_job(&self, apps: Vec<App>, queued: bool) {
         let state = self.ivars();
         if state.updater.restarting() || state.worker.borrow().is_some() {
             return;
         }
-        let title = match &app {
+        let app = apps.first();
+        let title = match app {
+            Some(_) if queued => tr::install_queue().into(),
             Some(a) => tr::installing_app(&a.name),
             None => tr::refreshing().into(),
         };
@@ -527,10 +537,18 @@ impl Controller {
             dashboard.installing = app.as_ref().map(|a| a.token.clone());
         }
         self.draw();
+        let (tx, rx) = mpsc::channel();
+        state.events.replace(Some(rx));
         state.worker.replace(Some(thread::spawn(move || {
-            let message = app
-                .map(|a| catalog::install(&a).unwrap_or_else(|e| e))
-                .unwrap_or_default();
+            let message = if queued {
+                crate::storefront::run(apps, |token, name| {
+                    let _ = tx.send(Event::QueuedInstall(token, name));
+                })
+            } else {
+                apps.first()
+                    .map(|a| catalog::install(a).unwrap_or_else(|e| e))
+                    .unwrap_or_default()
+            };
             Outcome::Standard(Box::new(Work {
                 sources: None,
                 retryable: false,
@@ -771,6 +789,7 @@ impl Controller {
             Ok(data) => {
                 state.dashboard.borrow_mut().sources.exclude_managed(&data);
                 browser.inventory.borrow_mut().invalidate();
+                browser.shelf.borrow_mut().reconcile(&data);
                 browser.library.replace(data);
                 browser.update(false, &result.message);
             }

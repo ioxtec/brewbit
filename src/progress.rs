@@ -19,6 +19,7 @@ pub enum Stage {
 pub enum Event {
     Sources,
     SourceUpdate(String),
+    QueuedInstall(String, String),
     Scanning,
     Queue(Vec<Package>),
     Step(usize, Stage),
@@ -107,6 +108,10 @@ impl Dashboard {
 
     pub fn apply(&mut self, event: Event) {
         match event {
+            Event::QueuedInstall(token, name) => {
+                self.installing = Some(token);
+                self.subtitle = tr::installing_app(&name);
+            }
             Event::SourceUpdate(name) => {
                 self.subtitle = tr::installing_app(&name);
             }

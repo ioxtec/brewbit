@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2
+
+- Browse themed collections, save favorites and find curated free or open source apps. Search for a product such as Photoshop to see suggested alternatives.
+- Review multiple new installations together and follow their progress. A failed item leaves the rest of the queue running.
+- Show optional screenshots and ratings for selected Mac App Store editions in app details.
+
 ## 1.3.1
 
 - Review possible leftovers from removed apps, old caches and logs, and forgotten DMG or PKG downloads in Smart Clean 2.0.

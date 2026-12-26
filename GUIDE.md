@@ -65,7 +65,13 @@ Self-updates do not install or replace the optional system service.
   installer responds. The next check is an estimate based on Sparkle's last
   check and interval. Download status is reported in stages.
 
-## App catalog in 0.4.0
+## App Browser
+
+In Discover, open the menu beside search to browse Creative Studio, Work and Study, Mac Essentials or the curated free and open source selections. These lists are partial and may include apps with optional paid features. Check the publisher for current terms. Search for Photoshop or Microsoft 365 to find alternatives.
+
+Click the heart to save a favorite locally across launches. Click the plus on a new app to add it to the session queue. Click the checkmark to remove it. Select Install queue to see the order. The Install button at the bottom reviews the full queue even when a search hides some items. Confirm once to run installations sequentially. Brewbit refreshes inventory before each attempt and skips changed versions or unavailable items. An error does not stop subsequent installs. Install apps requiring administrator privileges individually. Adoptions always require separate confirmation.
+
+Opening details for selected apps queries Apple's US catalog using a fixed listing ID. Brewbit requires a matching Mac edition and bundle ID. It shows a rating only with recorded votes and may download a screenshot from Apple's CDN. Store data never selects the Homebrew package.
 
 Search within a section. Categories are estimates based on Homebrew descriptions.
 Popular downloads aggregate 30-day cask rankings from formulae.brew.sh when
@@ -76,7 +82,7 @@ uses the most recent successful cask check in this session.
 
 Use the info button for details. Opening details for a recognized GitHub
 repository requests its public license, release feed and README preview.
-Only supported PNG previews are displayed. Package architecture is inferred
+GitHub previews require a supported PNG file. Package architecture is inferred
 from explicit requirements or download naming, not a complete list of all
 architectures offered by the publisher. Online metadata is for display only.
 Install and adoption still require confirmation and use Homebrew.
