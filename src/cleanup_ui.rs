@@ -15,6 +15,7 @@ use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 pub enum Task {
     InstallMas,
     Security(bool),
+    Privacy(std::path::PathBuf),
     Export(std::path::PathBuf),
     Import(std::path::PathBuf),
     Restore(Vec<crate::migration::Package>),
@@ -34,7 +35,7 @@ pub enum Preview {
     Finished(String),
 }
 impl Task {
-    pub fn run(self) -> Result<Preview> {
+    pub fn run(self, progress: impl FnMut(String)) -> Result<Preview> {
         match self {
             Self::InstallMas => {
                 let start = std::time::Instant::now();
@@ -49,7 +50,10 @@ impl Task {
                 .save();
                 result.map(|_| Preview::Finished(tr::mas_ready().into()))
             }
-            Self::Security(online) => Ok(Preview::Security(crate::security::audit(online))),
+            Self::Privacy(path) => crate::security::privacy::details(&path).map(Preview::Security),
+            Self::Security(online) => {
+                Ok(Preview::Security(crate::security::audit(online, progress)))
+            }
             Self::Export(path) => crate::migration::export(&path).map(Preview::Finished),
             Self::Import(path) => crate::migration::missing(&path).map(Preview::Packages),
             Self::Restore(packages) => crate::migration::restore(packages).map(Preview::Finished),

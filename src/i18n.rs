@@ -1568,10 +1568,10 @@ message!(
 
 message!(
     sec_title,
-    "Package security",
-    "Bezpieczeństwo pakietów",
-    "Paketsicherheit",
-    "Seguridad de paquetes"
+    "Security and privacy",
+    "Bezpieczeństwo i prywatność",
+    "Sicherheit und Datenschutz",
+    "Seguridad y privacidad"
 );
 message!(
     sec_scanning,
@@ -1582,10 +1582,10 @@ message!(
 );
 message!(
     sec_hint,
-    "Check Homebrew support status and local app signatures. OSV also checks formulae for known vulnerabilities. Homebrew may send package identifiers and versions to OSV. A valid signature does not guarantee safety.",
-    "Sprawdź status wsparcia w Homebrew i podpisy lokalnych aplikacji. OSV dodatkowo sprawdza znane podatności formuł. Homebrew może przekazać OSV identyfikatory i wersje pakietów. Poprawny podpis nie gwarantuje bezpieczeństwa.",
-    "Prüfe den Homebrew-Supportstatus und lokale App-Signaturen. OSV prüft bekannte Schwachstellen von Formeln. Homebrew kann Paketkennungen und Versionen an OSV senden. Eine gültige Signatur garantiert keine Sicherheit.",
-    "Comprueba el soporte en Homebrew y las firmas locales. OSV también busca vulnerabilidades conocidas en fórmulas. Homebrew puede enviar identificadores y versiones a OSV. Una firma válida no garantiza la seguridad."
+    "Review Mac protections, app signatures and Homebrew support. The first verified Team ID per app is saved locally for comparison. OSV may receive formula names and versions. A signature does not guarantee safety.",
+    "Sprawdź ochronę Maca, podpisy aplikacji i wsparcie Homebrew. Pierwszy potwierdzony Team ID aplikacji zapisujemy lokalnie do porównań. OSV może otrzymać nazwy i wersje formuł. Podpis nie gwarantuje bezpieczeństwa.",
+    "Mac-Schutz, App-Signaturen und Homebrew-Support prüfen. Erste bestätigte Team-ID lokal zum Vergleich speichern. OSV kann Formelnamen und Versionen erhalten. Eine Signatur garantiert keine Sicherheit.",
+    "Revisa las protecciones del Mac, firmas y soporte de Homebrew. El primer Team ID verificado se guarda localmente. OSV puede recibir nombres y versiones de fórmulas. Una firma no garantiza seguridad."
 );
 message!(
     sec_auto,
@@ -1632,10 +1632,10 @@ message!(
 );
 message!(
     sec_signatures(n, m),
-    "App signatures checked: {} of {} casks",
-    "Sprawdzone podpisy aplikacji: {} z {} pakietów cask",
-    "App-Signaturen geprüft: {} von {} Casks",
-    "Firmas comprobadas: {} de {} casks"
+    "App signatures · {} of {}",
+    "Podpisy aplikacji · {} z {}",
+    "App-Signaturen · {} von {}",
+    "Firmas de apps · {} de {}"
 );
 message!(
     sec_checked(n),
@@ -1674,10 +1674,10 @@ message!(
 );
 message!(
     sec_no_inventory,
-    "Support and signatures unavailable",
-    "Nie udało się sprawdzić wsparcia ani podpisów",
-    "Support und Signaturen nicht geprüft",
-    "Soporte y firmas no disponibles"
+    "Homebrew support status unavailable",
+    "Brak danych o wsparciu Homebrew",
+    "Homebrew-Supportstatus fehlt",
+    "Sin datos de soporte de Homebrew"
 );
 message!(
     sec_offline,
@@ -2075,4 +2075,114 @@ message!(
     "Usuń z ulubionych",
     "Aus Favoriten entfernen",
     "Quitar de favoritas"
+);
+message!(guard_on, "Enabled", "Włączone", "Aktiv", "Activado");
+message!(guard_off, "Disabled", "Wyłączone", "Inaktiv", "Desactivado");
+message!(
+    team_changed,
+    "Signing team changed",
+    "Zmiana zespołu podpisującego",
+    "Signaturteam geändert",
+    "Cambió el equipo de firma"
+);
+message!(
+    no_publisher,
+    "Publisher not verified",
+    "Nie potwierdzono wydawcy",
+    "Anbieter nicht bestätigt",
+    "Editor sin verificar"
+);
+message!(
+    notarized,
+    "Apple notarization confirmed",
+    "Potwierdzono notaryzację Apple",
+    "Apple-Beglaubigung bestätigt",
+    "Notarización de Apple confirmada"
+);
+message!(
+    not_confirmed,
+    "Notarization not confirmed",
+    "Nie potwierdzono notaryzacji",
+    "Beglaubigung nicht bestätigt",
+    "Notarización sin confirmar"
+);
+message!(
+    valid_signature,
+    "Signature integrity verified",
+    "Potwierdzono integralność podpisu",
+    "Signaturintegrität bestätigt",
+    "Integridad de firma verificada"
+);
+message!(
+    publisher,
+    "Signing certificate",
+    "Certyfikat podpisujący",
+    "Signaturzertifikat",
+    "Certificado de firma"
+);
+message!(
+    declarations,
+    "Declared access purposes",
+    "Deklarowane cele dostępu",
+    "Deklarierte Zugriffszwecke",
+    "Fines de acceso declarados"
+);
+message!(
+    privacy_hint,
+    "Declared access comes from Info.plist and code signing entitlements. Actual grants are not inspected. The first verified Team ID stays on this Mac.",
+    "Deklaracje pochodzą z Info.plist i podpisu aplikacji. Brewbit nie odczytuje przyznanych uprawnień. Pierwszy potwierdzony Team ID zostaje na tym Macu.",
+    "Angaben aus Info.plist und Signatur. Erteilte Rechte werden nicht geprüft. Die erste bestätigte Team-ID bleibt auf dem Mac.",
+    "Declaraciones de Info.plist y de la firma. No se consultan permisos concedidos. El primer Team ID verificado se conserva en este Mac."
+);
+message!(access_camera, "Camera", "Kamera", "Kamera", "Cámara");
+message!(
+    access_mic,
+    "Microphone",
+    "Mikrofon",
+    "Mikrofon",
+    "Micrófono"
+);
+message!(
+    access_contacts,
+    "Contacts",
+    "Kontakty",
+    "Kontakte",
+    "Contactos"
+);
+message!(
+    access_location,
+    "Location",
+    "Lokalizacja",
+    "Standort",
+    "Ubicación"
+);
+message!(access_photos, "Photos", "Zdjęcia", "Fotos", "Fotos");
+message!(
+    access_network,
+    "Local network",
+    "Sieć lokalna",
+    "Lokales Netzwerk",
+    "Red local"
+);
+message!(
+    access_calendars,
+    "Calendars",
+    "Kalendarze",
+    "Kalender",
+    "Calendarios"
+);
+message!(
+    access_claims,
+    "Enabled security entitlements",
+    "Aktywne deklaracje w podpisie",
+    "Aktive Signaturrechte",
+    "Permisos declarados en la firma"
+);
+
+message!(
+    archived_repo,
+    "⚠ Archived GitHub repository",
+    "⚠ Repozytorium GitHub w archiwum",
+    "⚠ Archiviertes GitHub-Repository",
+    "⚠ Repositorio de GitHub archivado"
 );

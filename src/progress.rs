@@ -18,6 +18,7 @@ pub enum Stage {
 
 pub enum Event {
     Sources,
+    SecurityProgress(String),
     SourceUpdate(String),
     QueuedInstall(String, String),
     Scanning,
@@ -120,6 +121,7 @@ impl Dashboard {
                 self.title = tr::sources_title().into();
                 self.subtitle = tr::sources_scanning().into();
             }
+            Event::SecurityProgress(text) => self.subtitle = text,
             Event::Scanning => self.subtitle = tr::looking().into(),
             Event::Queue(packages) => {
                 self.queue = packages

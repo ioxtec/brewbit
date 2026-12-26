@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.3
+
+- Inspect the signing certificate, Team ID, signature integrity, Gatekeeper evidence and declared access for an installed app.
+- Compare signing teams with the first verified local observation. Flag archived GitHub repositories alongside existing Homebrew maintenance warnings.
+- Review FileVault, Gatekeeper, System Integrity Protection and firewall status. Follow signature scan progress across Homebrew and standalone apps.
+
 ## 1.3.2
 
 - Browse themed collections, save favorites and find curated free or open source apps. Search for a product such as Photoshop to see suggested alternatives.

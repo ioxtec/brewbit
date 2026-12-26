@@ -34,7 +34,7 @@ pub fn choose(mtm: MainThreadMarker) -> Option<bool> {
     Some(online)
 }
 
-pub fn show(mtm: MainThreadMarker, mut report: Report) {
+fn report_dialog(mtm: MainThreadMarker, mut report: Report) -> objc2::rc::Retained<NSAlert> {
     let alert = NSAlert::new(mtm);
     alert.setMessageText(&NSString::from_str(tr::sec_title()));
     if report.rows.is_empty() && report.completed {
@@ -44,5 +44,17 @@ pub fn show(mtm: MainThreadMarker, mut report: Report) {
     }
     alert.setInformativeText(&NSString::from_str(&report.coverage.join("\n")));
     alert.addButtonWithTitle(ns_string!("OK"));
-    alert.runModal();
+    alert
+}
+pub fn show(mtm: MainThreadMarker, report: Report) {
+    report_dialog(mtm, report).runModal();
+}
+pub fn verify(mtm: MainThreadMarker) {
+    let sample = Report {
+        coverage: vec![tr::privacy_hint().into()],
+        completed: true,
+        rows: vec![tr::team_changed().into(), tr::declarations().into()],
+    };
+    let report = report_dialog(mtm, sample);
+    assert!(report.accessoryView().is_some());
 }

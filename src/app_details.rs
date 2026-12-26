@@ -21,6 +21,7 @@ use std::{
 
 #[derive(Default)]
 struct Extra {
+    archived: bool,
     rating: Option<String>,
     license: Option<String>,
     releases: Vec<String>,
@@ -144,15 +145,17 @@ fn release_feed(repo: &str) -> Vec<String> {
     .unwrap_or_default()
 }
 
-fn license(repo: &str) -> Option<String> {
-    if let Some(data) = fetch(&format!("https://api.github.com/repos/{repo}"), 500_000)
-        && let Ok(info) = serde_json::from_slice::<serde_json::Value>(&data)
-        && let Some(id) = info["license"]["spdx_id"]
-            .as_str()
-            .filter(|v| *v != "NOASSERTION")
-    {
-        return Some(id.to_owned());
-    }
+fn repository(data: &[u8]) -> (Option<String>, bool) {
+    let Ok(info) = serde_json::from_slice::<serde_json::Value>(data) else {
+        return (None, false);
+    };
+    let license = info["license"]["spdx_id"]
+        .as_str()
+        .filter(|v| *v != "NOASSERTION")
+        .map(str::to_owned);
+    (license, info["archived"].as_bool() == Some(true))
+}
+fn fallback_license(repo: &str) -> Option<String> {
     let file = fetch(
         &format!("https://raw.githubusercontent.com/{repo}/HEAD/LICENSE"),
         100_000,
@@ -169,9 +172,14 @@ fn load(repo: String) -> Extra {
     thread::scope(|s| {
         let image = s.spawn(|| screenshot(&repo));
         let tags = s.spawn(|| release_feed(&repo));
+        let (license, archived) = fetch(&format!("https://api.github.com/repos/{repo}"), 500_000)
+            .as_deref()
+            .map(repository)
+            .unwrap_or_default();
         Extra {
+            archived,
             rating: None,
-            license: license(&repo),
+            license: license.or_else(|| fallback_license(&repo)),
             releases: tags.join().unwrap_or_default(),
             screenshot: image.join().ok().flatten(),
         }
@@ -197,6 +205,7 @@ impl Request {
 }
 
 pub struct Details {
+    archived: Retained<NSTextField>,
     rating: Retained<NSTextField>,
     view: Retained<NSView>,
     icon: Retained<NSImageView>,
@@ -208,6 +217,7 @@ pub struct Details {
     history: Vec<Retained<NSTextField>>,
     image: Retained<NSImageView>,
     empty: Retained<NSTextField>,
+    security: Retained<NSButton>,
     action: Retained<NSButton>,
     uninstall: Retained<NSButton>,
     home: Retained<NSButton>,
@@ -249,6 +259,7 @@ impl Details {
             btn
         };
         button(19., 423., 105., tr::go_back(), sel!(backToList:));
+        let security = button(128., 423., 253., tr::sec_title(), sel!(inspectSecurity:));
         let home = button(385., 423., 130., tr::website(), sel!(visitWebsite:));
         let source = button(518., 423., 150., tr::source_repo(), sel!(openRepo:));
         let icon = crate::icons::view(&view, frame(20., 333., 74., 74.));
@@ -264,12 +275,16 @@ impl Details {
         empty.setTextColor(Some(&NSColor::secondaryLabelColor()));
         let arch = label(387., 258., 280., "", 12., false);
         let license = label(387., 231., 280., "", 12., false);
-        label(387., 186., 280., tr::release_history(), 14., true);
+        let archived = label(387., 209., 280., tr::archived_repo(), 12., true);
+        archived.setTextColor(Some(&NSColor::systemOrangeColor()));
+        archived.setToolTip(Some(&archived.stringValue()));
+        label(387., 184., 280., tr::release_history(), 14., true);
         let history = (0..5)
             .map(|i| label(387., 158. - i as f64 * 24., 280., "", 12., false))
             .collect();
         let rating = label(387., 26., 279., "", 12., true);
         Self {
+            archived,
             rating,
             view,
             icon,
@@ -281,6 +296,7 @@ impl Details {
             history,
             image,
             empty,
+            security,
             action,
             uninstall,
             home,
@@ -307,6 +323,9 @@ impl Details {
             tr::arch_name(),
             app.architecture
         )));
+        self.security.setTag(id as isize);
+        self.security.setHidden(app.local_path.is_none());
+        self.security.setEnabled(!busy);
         self.home.setTag(id as isize);
         self.home.setEnabled(!app.homepage.is_empty());
         let installed = crate::uninstall::eligible(app);
@@ -350,6 +369,7 @@ impl Details {
             .replace(Some((key.clone(), thread::spawn(move || key.fetch()))));
     }
     fn paint(&self, extra: Extra) {
+        self.archived.setHidden(!extra.archived);
         self.rating.setStringValue(&NSString::from_str(
             extra.rating.as_deref().unwrap_or_default(),
         ));
@@ -412,6 +432,15 @@ impl Details {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_explicit_archive_status_triggers_warning() {
+        assert_eq!(repository(br#"{"archived":true}"#), (None, true));
+        assert_eq!(
+            repository(br#"{"license":{"spdx_id":"MIT"},"archived":false}"#),
+            (Some("MIT".to_owned()), false)
+        );
+        assert_eq!(repository(br#"{"message":"rate limit"}"#), (None, false));
+    }
     #[test]
     fn reads_atom_without_treating_html_as_commands() {
         assert_eq!(

@@ -101,13 +101,21 @@ Store updates use mas for one app ID at a time with no interactive password prom
 
 Coverage is best effort. Ambiguous apps, feeds requiring authentication, redirects, IPv6-only feeds and unsupported version formats can be missed. Source errors and partial feed coverage appear in the panel. Checks use direct HTTPS connections and may fail on proxy-only networks.
 
-## Package security
+## Security and privacy
 
-Choose **More → Package security → Without OSV** to review Homebrew deprecations, disabled packages and explicit upstream maintenance notices. Brewbit checks local signatures with Apple's `codesign --verify --strict --deep` for casks it can match to a single application in /Applications or ~/Applications using the signed Homebrew catalog. The coverage count excludes unmapped casks, ambiguous paths, symlinks and timeouts. This check does not establish notarization or detect malware. File metadata or local changes can cause warnings. The report never edits applications.
+Open **More → Security and privacy → Without OSV** for a manual Mac report. Brewbit reads FileVault, Gatekeeper, System Integrity Protection and application firewall status. Disabled protections are flagged. Missing or unrecognized results stay unknown. The report never changes security settings.
+
+Brewbit scans top-level apps in /Applications and ~/Applications including standalone apps. The progress label identifies the current app. Large bundles may take several minutes. Signature checks use Apple's `codesign --verify --strict --deep`. Missing permissions, links, altered bundles and timeouts can limit coverage. The first verified Team ID for each bundle identifier is saved in local preferences. A different signing team triggers a warning without replacing that first observation. This is a local comparison, not a tamper-proof log. Legitimate ownership changes can trigger it.
+
+Open **Apps → Installed → ⓘ → Security and privacy** to inspect a local copy. The report displays the certificate when available, Team ID and signature result. Gatekeeper assessment is separate. Only explicit notarization evidence is labeled confirmed. App Store distribution is reported separately. An unknown result does not imply malicious software. macOS may contact Apple for trust checks.
+
+The app report lists usage descriptions from Info.plist and enabled boolean com.apple.security entitlements from the main signature. These declarations do not indicate whether access was granted or used. Brewbit does not read the macOS consent database.
+
+Homebrew support warnings use recorded deprecations, disabled packages and explicit maintenance notices. For recognized GitHub projects, app details also flag an explicit archive marker from the existing repository lookup. No age cutoff is used to infer abandonment.
 
 **Include OSV** runs [Homebrew's vulns command](https://docs.brew.sh/Manpage#vulns-options-formula) for installed formulae only. Queries may disclose package identifiers and versions to OSV. A missing command, timeout or incomplete report limits coverage. Brewbit ignores findings for already patched issues and excludes uncertain installed versions without an SBOM.
 
-Automatic OSV queries are off by default. Change the checkbox in Package security and confirm either scan to save it. When enabled, Brewbit requests a report when it finds outdated formulae. Reports are reused in memory for up to six hours, including a manual report. A failed query leaves ordinary upgrades available. The orange shield identifies matching advisories. Exact known fix targets come first, then other affected formulae, ordered by severity within each group. This changes ordering only. Pins, skip rules, running applications and scheduling restrictions still apply. A newer version may leave some advisories unresolved. Run a fresh scan to check.
+Automatic OSV queries are off by default. Change the checkbox in Security and privacy and confirm either scan to save it. When enabled, Brewbit requests a report when it finds outdated formulae. Reports are reused in memory for up to six hours, including a manual report. A failed query leaves ordinary upgrades available. The orange shield identifies matching advisories. Exact known fix targets come first, then other affected formulae, ordered by severity within each group. This changes ordering only. Pins, skip rules, running applications and scheduling restrictions still apply. A newer version may leave some advisories unresolved. Run a fresh scan to check.
 
 ## History and statistics
 

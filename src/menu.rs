@@ -126,6 +126,11 @@ define_class!(
         fn inventory_option(&self,sender:&NSButton){self.browser().inventory_option(sender.tag() as usize);}
         #[unsafe(method(changeSection:))]
         fn change_section(&self,sender:&NSButton){self.browser().section(sender.tag());}
+        #[unsafe(method(inspectSecurity:))]
+        fn inspect_security(&self,sender:&NSButton){
+            let path=self.browser().library.borrow().apps.get(sender.tag() as usize).and_then(|a|a.local_path.clone());
+            if let Some(path)=path{self.maintenance(Task::Privacy(path));}
+        }
         #[unsafe(method(showDetails:))]
         fn show_details(&self,sender:&NSButton){self.browser().show_details(sender.tag() as usize);}
         #[unsafe(method(backToList:))]
@@ -463,6 +468,7 @@ impl Controller {
         }
         state.panel.close();
         let (refresh, title) = match &task {
+            Task::Privacy(_) => (false, tr::sec_scanning()),
             Task::Security(online) => (*online, tr::sec_scanning()),
             Task::Export(_) | Task::Import(_) => (false, tr::migration()),
             Task::Restore(_) | Task::InstallMas => (true, tr::installing()),
@@ -472,8 +478,15 @@ impl Controller {
         };
         self.browser().update(true, title);
         state.dashboard.borrow_mut().begin(title, false);
+        let (tx, rx) = mpsc::channel();
+        state.events.replace(Some(rx));
         state.worker.replace(Some(thread::spawn(move || {
-            Outcome::Maintenance(task.run(), refresh)
+            Outcome::Maintenance(
+                task.run(|text| {
+                    let _ = tx.send(Event::SecurityProgress(text));
+                }),
+                refresh,
+            )
         })));
         self.draw();
         self.schedule(Duration::from_millis(200));
@@ -760,6 +773,7 @@ impl Controller {
         let result = match state.worker.take().unwrap().join() {
             Ok(Outcome::Standard(result)) => *result,
             Ok(Outcome::Maintenance(result, refresh)) => {
+                state.events.take();
                 return self.finish_maintenance(result, refresh);
             }
             Err(_) => Work {
@@ -1086,6 +1100,7 @@ pub fn run(verify: bool, interface_only: bool) {
             let browser = controller.browser();
             browser.verify_inventory();
             cleanup_ui::verify(mtm);
+            crate::security_ui::verify(mtm);
             state.panel.render(&controller, &d, browser, updater);
             assert!(state.panel.popover().contentSize().height > 0.);
             println!(

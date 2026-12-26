@@ -1,8 +1,8 @@
 //! Homebrew advisory data is a scheduling hint, never permission to install.
+pub mod privacy;
 use crate::process::wait;
 use crate::{
     brew::{self, Package},
-    catalog::SignedIndex,
     i18n as tr,
 };
 use objc2_foundation::{NSUserDefaults, ns_string};
@@ -252,43 +252,60 @@ fn signature(path: &std::path::Path) -> Option<Result<(), &'static str>> {
     }
 }
 
-fn signatures(casks: &[Item], report: &mut Report) {
-    // A restricted trust service can fail even for signed system binaries.
+fn signatures(report: &mut Report, mut progress: impl FnMut(String)) {
     if signature(std::path::Path::new("/usr/bin/true")) != Some(Ok(())) {
         report.coverage.push(tr::sec_no_trust().into());
+        report.completed = false;
         return;
     }
-    let index = SignedIndex::load().ok();
-    let paths = app_paths();
+    let mut paths: Vec<_> = app_paths().into_values().flatten().collect();
+    paths.sort();
     let mut checked = 0;
-    for item in casks {
-        let Some(app) = index
-            .as_ref()
-            .and_then(|i| i.index.casks.get(item.name()))
-            .and_then(|c| c.app())
-        else {
+    for (i, path) in paths.iter().enumerate() {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        progress(format!("{}/{} · {name}", i + 1, paths.len()));
+        let Some(stamp) = crate::cleanup::FileStamp::read(path) else {
             continue;
         };
-        let Some([path]) = paths.get(&app.to_lowercase()).map(Vec::as_slice) else {
-            continue;
-        };
-        if path.is_symlink() {
-            continue;
-        }
         let Some(valid) = signature(path) else {
             continue;
         };
+
+        let warning = if let Err(issue) = valid {
+            Some(issue.to_owned())
+        } else if let Some(info) = crate::sources::metadata(path)
+            && let Some(id) = info.get("CFBundleIdentifier").and_then(|v| v.as_string())
+        {
+            let mut identity = privacy::identity_for(path, id);
+            if !stamp.unchanged() {
+                continue;
+            }
+            privacy::record(&mut identity, id);
+            if identity.team.is_none() {
+                Some(tr::no_publisher().into())
+            } else {
+                identity.warning
+            }
+        } else {
+            Some(tr::no_publisher().into())
+        };
+        if !stamp.unchanged() {
+            continue;
+        }
         checked += 1;
-        if let Err(issue) = valid {
-            report.rows.push(format!("{} · {}", item.name(), issue));
+        if let Some(issue) = warning {
+            report.rows.push(format!("{name} · {issue}"));
         }
     }
     report
         .coverage
-        .push(tr::sec_signatures(checked, casks.len()));
+        .push(tr::sec_signatures(checked, paths.len()));
+    if checked < paths.len() || checked == 0 {
+        report.completed = false;
+    }
 }
 
-pub fn audit(online: bool) -> Report {
+pub fn audit(online: bool, progress: impl FnMut(String)) -> Report {
     let mut report = Report {
         coverage: vec![],
         completed: false,
@@ -296,7 +313,8 @@ pub fn audit(online: bool) -> Report {
     };
     if online {
         if let Some(scan) = scan() {
-            report.completed = scan.checked > 0;
+            report.completed =
+                scan.checked > 0 && scan.complete && scan.outdated_without_sbom.is_empty();
             report.coverage.push(tr::sec_checked(scan.checked));
             if !scan.complete || !scan.outdated_without_sbom.is_empty() {
                 report.coverage.push(tr::sec_partial().into());
@@ -331,7 +349,7 @@ pub fn audit(online: bool) -> Report {
         .ok()
         .and_then(|raw| serde_json::from_str::<Inventory>(&raw).ok());
     if let Some(inv) = inventory {
-        report.completed = true;
+        report.completed = !online || report.completed;
         report
             .coverage
             .push(tr::sec_support(inv.formulae.len() + inv.casks.len()));
@@ -340,10 +358,13 @@ pub fn audit(online: bool) -> Report {
                 report.rows.push(format!("{} · {issue}", item.name()));
             }
         }
-        signatures(&inv.casks, &mut report);
     } else {
+        report.completed = false;
         report.coverage.push(tr::sec_no_inventory().into());
     }
+    privacy::protections(&mut report);
+    signatures(&mut report, progress);
+    report.rows.sort();
     report
 }
 
@@ -445,12 +466,31 @@ mod tests {
     #[test]
     #[ignore = "requires local Homebrew metadata and installed macOS applications"]
     fn local_audit_without_osv() {
-        let report = audit(false);
-        println!("{:?} · {} warnings", report.coverage, report.rows.len());
+        let mut scanned = 0;
+        let report = audit(false, |_| scanned += 1);
+        assert!(scanned > 0);
+        let mut totals = std::collections::BTreeMap::new();
         for row in &report.rows {
-            println!("{row}");
+            let kind = if row.contains(tr::no_publisher()) {
+                "publisher unknown"
+            } else if row.contains(tr::team_changed()) {
+                "team changed"
+            } else if row.contains(tr::sec_deprecated()) || row.contains(tr::sec_disabled()) {
+                "Homebrew support"
+            } else if row.contains(tr::guard_off()) {
+                "system protection"
+            } else {
+                "signature diagnostics"
+            };
+            *totals.entry(kind).or_insert(0) += 1;
         }
+        println!("{scanned} candidates · {totals:?}");
+        println!(
+            "{} checks · {} warnings",
+            report.coverage.len(),
+            report.rows.len()
+        );
         assert_eq!(report.coverage[0], tr::sec_offline());
-        assert_eq!(report.coverage.len(), 3);
+        assert!(report.coverage.iter().any(|s| s.starts_with("FileVault")));
     }
 }

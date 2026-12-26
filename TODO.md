@@ -69,9 +69,9 @@
 - [x] Queue multiple installations.
 
 ## 1.3.3 — Security and privacy
-- [ ] Show developer, signature and notarization details.
-- [ ] Warn about signing team changes and abandoned apps.
-- [ ] Show declared permissions and a Mac security report.
+- [x] Show developer, signature and notarization details.
+- [x] Warn about signing team changes and abandoned apps.
+- [x] Show declared permissions and a Mac security report.
 
 ## 1.3.4 — Backup and sync
 - [ ] Sync Brewbit preferences through iCloud.
