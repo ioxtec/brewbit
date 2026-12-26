@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- Review possible leftovers from removed apps, old caches and logs, and forgotten DMG or PKG downloads in Smart Clean 2.0.
+- Select old Xcode DerivedData folders, Cargo downloads, npm cache or logs, and Docker Desktop host logs for Trash. Review paths and estimated size before confirming.
+- Keep local scans available if a Homebrew preview fails. Monthly cleanup is unchanged.
+
 ## 1.3.0
 
 - See bundle size, source, date added, last use and usage count in Installed.

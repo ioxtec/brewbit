@@ -458,6 +458,7 @@ impl Controller {
             Task::Security(online) => (*online, tr::sec_scanning()),
             Task::Export(_) | Task::Import(_) => (false, tr::migration()),
             Task::Restore(_) | Task::InstallMas => (true, tr::installing()),
+            Task::Trash(..) => (false, tr::cleaning()),
             Task::Remove(_) | Task::Clean(_) => (true, tr::cleaning()),
             _ => (false, tr::scanning_clean()),
         };
@@ -1065,6 +1066,7 @@ pub fn run(verify: bool, interface_only: bool) {
             d.queue.push((package, crate::progress::Stage::Waiting));
             let browser = controller.browser();
             browser.verify_inventory();
+            cleanup_ui::verify(mtm);
             state.panel.render(&controller, &d, browser, updater);
             assert!(state.panel.popover().contentSize().height > 0.);
             println!(

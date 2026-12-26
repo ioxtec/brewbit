@@ -1,3 +1,4 @@
+use crate::cleanup::review::{self, Category, Item};
 use crate::{
     browser::frame,
     catalog::App,
@@ -18,6 +19,8 @@ pub enum Task {
     Import(std::path::PathBuf),
     Restore(Vec<crate::migration::Package>),
     Scan,
+    Review(Category),
+    Trash(Category, Vec<Item>),
     Inspect(App),
     Clean(Group),
     Remove(uninstall::Plan),
@@ -25,7 +28,8 @@ pub enum Task {
 pub enum Preview {
     Security(crate::security::Report),
     Packages(Vec<crate::migration::Package>),
-    Groups(Vec<Group>),
+    Groups(Vec<Result<Group>>),
+    Items(Category, Vec<Item>),
     App(Box<uninstall::Plan>),
     Finished(String),
 }
@@ -49,11 +53,26 @@ impl Task {
             Self::Export(path) => crate::migration::export(&path).map(Preview::Finished),
             Self::Import(path) => crate::migration::missing(&path).map(Preview::Packages),
             Self::Restore(packages) => crate::migration::restore(packages).map(Preview::Finished),
-            Self::Scan => [Kind::Brew, Kind::Deps, Kind::Downloads]
-                .into_iter()
-                .map(Group::scan)
-                .collect::<Result<Vec<_>>>()
-                .map(Preview::Groups),
+            Self::Scan => Ok(Preview::Groups(
+                [Kind::Brew, Kind::Deps, Kind::Downloads]
+                    .into_iter()
+                    .map(Group::scan)
+                    .collect(),
+            )),
+            Self::Review(kind) => review::scan(kind).map(|items| Preview::Items(kind, items)),
+            Self::Trash(kind, items) => {
+                let start = std::time::Instant::now();
+                let result = review::apply(&items, kind);
+                crate::activity::Entry::new(
+                    crate::activity::Kind::Trash,
+                    kind.title(),
+                    "",
+                    start,
+                    result.is_ok(),
+                )
+                .save();
+                result.map(|_| Preview::Finished(tr::trash_done(items.len())))
+            }
             Self::Inspect(app) => uninstall::Plan::scan(app).map(Box::new).map(Preview::App),
             Self::Clean(group) => group.apply().map(Preview::Finished),
             Self::Remove(plan) => {
@@ -108,10 +127,38 @@ pub(crate) fn list(mtm: MainThreadMarker, rows: &[String]) -> Retained<NSScrollV
     doc.scrollPoint(NSPoint::new(0., height));
     scroll
 }
-fn smart_clean(mtm: MainThreadMarker, mut groups: Vec<Group>) -> Option<Task> {
+const CATEGORIES: [Category; 7] = [
+    Category::Ghost,
+    Category::Stale,
+    Category::Installers,
+    Category::Xcode,
+    Category::Cargo,
+    Category::Npm,
+    Category::Docker,
+];
+
+fn overview(
+    mtm: MainThreadMarker,
+    scans: Vec<Result<Group>>,
+) -> (Retained<NSAlert>, Retained<NSPopUpButton>, Vec<Group>) {
     let alert = dialog(mtm, "Smart Clean", tr::clean_hint());
     let view = NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 470., 155.));
-    for (i, g) in groups.iter().enumerate() {
+    let mut groups = Vec::new();
+    for (i, scan) in scans.into_iter().enumerate() {
+        let g = match scan {
+            Ok(group) => group,
+            Err(error) => {
+                let kind = [Kind::Brew, Kind::Deps, Kind::Downloads][i];
+                let label = NSTextField::labelWithString(
+                    &NSString::from_str(&format!("{} · {}", kind.title(), tr::check_failed())),
+                    mtm,
+                );
+                label.setFrame(frame(4., 123. - 34. * i as f64, 462., 23.));
+                label.setToolTip(Some(&NSString::from_str(&error)));
+                view.addSubview(&label);
+                continue;
+            }
+        };
         let title = NSTextField::labelWithString(&NSString::from_str(g.kind.title()), mtm);
         title.setFrame(frame(4., 123. - 34. * i as f64, 310., 23.));
         view.addSubview(&title);
@@ -126,6 +173,7 @@ fn smart_clean(mtm: MainThreadMarker, mut groups: Vec<Group>) -> Option<Task> {
         size.setFrame(frame(307., 123. - 34. * i as f64, 158., 23.));
         size.setAlignment(objc2_app_kit::NSTextAlignment::Right);
         view.addSubview(&size);
+        groups.push(g);
     }
     groups.retain(|g| !g.rows.is_empty());
     let picker = NSPopUpButton::initWithFrame_pullsDown(
@@ -136,20 +184,30 @@ fn smart_clean(mtm: MainThreadMarker, mut groups: Vec<Group>) -> Option<Task> {
     for group in &groups {
         picker.addItemWithTitle(&NSString::from_str(group.kind.title()));
     }
-    if !groups.is_empty() {
-        view.addSubview(&picker);
+    for kind in CATEGORIES {
+        picker.addItemWithTitle(&NSString::from_str(kind.title()));
     }
+    view.addSubview(&picker);
     alert.setAccessoryView(Some(&view));
-    if groups.is_empty() {
-        alert.runModal();
-        return None;
-    }
+    (alert, picker, groups)
+}
+pub fn verify(mtm: MainThreadMarker) {
+    let (_alert, picker, groups) = overview(mtm, vec![Err("Offline".into())]);
+    assert!(groups.is_empty());
+    assert_eq!(picker.numberOfItems() as usize, CATEGORIES.len());
+}
+fn smart_clean(mtm: MainThreadMarker, scans: Vec<Result<Group>>) -> Option<Task> {
+    let (alert, picker, mut groups) = overview(mtm, scans);
     alert.addButtonWithTitle(&NSString::from_str(tr::app_info_clean()));
     alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
     if alert.runModal() != NSAlertFirstButtonReturn {
         return None;
     }
-    let group = groups.remove(picker.indexOfSelectedItem() as usize);
+    let index = usize::try_from(picker.indexOfSelectedItem()).ok()?;
+    if index >= groups.len() {
+        return Some(Task::Review(*CATEGORIES.get(index - groups.len())?));
+    }
+    let group = groups.remove(index);
     let title = format!("{} · {}", group.kind.title(), group.estimate);
     let preview = dialog(
         mtm,
@@ -235,6 +293,7 @@ pub fn present(mtm: MainThreadMarker, result: Result<Preview>) -> Option<Task> {
             None
         }
         Ok(Preview::Packages(packages)) => crate::migration_ui::select(mtm, packages),
+        Ok(Preview::Items(kind, items)) => review_items(mtm, kind, items),
         Ok(Preview::Groups(groups)) => smart_clean(mtm, groups),
         Ok(Preview::App(plan)) => uninstall_dialog(mtm, *plan),
         Ok(Preview::Finished(text)) | Err(text) => {
@@ -242,4 +301,89 @@ pub fn present(mtm: MainThreadMarker, result: Result<Preview>) -> Option<Task> {
             None
         }
     }
+}
+
+// Bound native view creation even for a registry containing thousands of crates.
+fn review_items(mtm: MainThreadMarker, kind: Category, items: Vec<Item>) -> Option<Task> {
+    if items.is_empty() {
+        dialog(mtm, kind.title(), tr::empty_cleanup()).runModal();
+        return None;
+    }
+    const PAGE: usize = 80;
+    let mut selected = vec![false; items.len()];
+    let mut start = 0;
+    let total = cleanup::size(items.iter().map(|i| i.bytes).sum());
+    loop {
+        let end = (start + PAGE).min(items.len());
+        let title = format!("{} · {}", kind.title(), total);
+        let mut hint = tr::review_old().to_owned();
+        if kind == Category::Ghost {
+            hint.push_str(&format!("\n{}", tr::ghost_warning()));
+        }
+        hint.push_str(&format!("\n{}", tr::range(start + 1, end, items.len())));
+        let alert = dialog(mtm, &title, &hint);
+        let height = (end - start) as f64 * 28. + 8.;
+        let scroll = NSScrollView::initWithFrame(
+            NSScrollView::alloc(mtm),
+            frame(0., 0., 550., height.min(300.)),
+        );
+        scroll.setHasVerticalScroller(true);
+        let doc = NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 528., height));
+        let mut checks = vec![];
+        for (i, item) in items[start..end].iter().enumerate() {
+            // SAFETY: No target or action. State is read after the modal closes.
+            let check = unsafe {
+                NSButton::checkboxWithTitle_target_action(
+                    &NSString::from_str(&item.row()),
+                    None,
+                    None,
+                    mtm,
+                )
+            };
+            check.setFrame(frame(5., height - 28. * (i + 1) as f64, 516., 24.));
+            check.setToolTip(Some(&NSString::from_str(&item.path())));
+            check.setState(isize::from(selected[start + i]));
+            doc.addSubview(&check);
+            checks.push(check);
+        }
+        scroll.setDocumentView(Some(&doc));
+        doc.scrollPoint(NSPoint::new(0., height));
+        alert.setAccessoryView(Some(&scroll));
+        alert.addButtonWithTitle(&NSString::from_str(tr::review_selection()));
+        alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
+        if items.len() > PAGE {
+            alert.addButtonWithTitle(&NSString::from_str(tr::review_next()));
+        }
+        let action = alert.runModal() - NSAlertFirstButtonReturn;
+        for (state, check) in selected[start..end].iter_mut().zip(checks) {
+            *state = check.state() == 1;
+        }
+        match action {
+            0 if selected.iter().any(|s| *s) => break,
+            0 => {
+                dialog(mtm, kind.title(), tr::pick_item()).runModal();
+            }
+            2 => start = end % items.len(),
+            _ => return None,
+        }
+    }
+    let chosen: Vec<_> = items
+        .into_iter()
+        .zip(selected)
+        .filter_map(|(i, s)| s.then_some(i))
+        .collect();
+    let title = format!(
+        "{} · {} · {}",
+        kind.title(),
+        chosen.len(),
+        cleanup::size(chosen.iter().map(|i| i.bytes).sum())
+    );
+    let alert = dialog(mtm, &title, tr::review_old());
+    let paths: Vec<_> = chosen.iter().map(Item::path).collect();
+    alert.setAccessoryView(Some(&list(mtm, &paths)));
+    alert.addButtonWithTitle(&NSString::from_str(tr::cancel()));
+    alert
+        .addButtonWithTitle(&NSString::from_str(tr::to_trash()))
+        .setHasDestructiveAction(true);
+    (alert.runModal() == NSAlertFirstButtonReturn + 1).then_some(Task::Trash(kind, chosen))
 }

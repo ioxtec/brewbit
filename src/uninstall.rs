@@ -39,7 +39,7 @@ fn in_applications(path: &Path) -> bool {
         })
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     let id = id.to_ascii_lowercase();
     id.contains('.')
         && !id.starts_with("com.apple.")
@@ -206,7 +206,7 @@ fn trash_bundle(stamp: &FileStamp, move_to_trash: impl FnOnce(&Path) -> bool) ->
     Ok(())
 }
 
-fn trash(path: &Path) -> bool {
+pub(crate) fn trash(path: &Path) -> bool {
     let Some(name) = path.to_str() else {
         return false;
     };

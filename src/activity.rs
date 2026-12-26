@@ -15,6 +15,7 @@ pub enum Kind {
     Install,
     Remove,
     Cleanup,
+    Trash,
     Dependencies,
     Downloads,
     Monthly,

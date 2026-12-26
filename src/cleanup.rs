@@ -1,4 +1,5 @@
 //! A dry run authorizes no changes. Recheck the selected group immediately before use.
+pub mod review;
 use crate::activity::{Entry, Kind as Action};
 use crate::{brew, i18n as tr};
 use objc2_foundation::{NSUserDefaults, ns_string};

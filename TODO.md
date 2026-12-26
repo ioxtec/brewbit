@@ -56,39 +56,39 @@
 - [x] Highlight apps unused for 30, 60 or 90 days.
 - [x] Detect duplicate installations and apps requiring Rosetta.
 
-## 1.4.0 — Smart Clean 2.0
-- [ ] Ghost Apps: detect leftovers from removed apps.
-- [ ] Review stale logs, caches and forgotten DMG and PKG installers.
-- [ ] Identify unused dependencies and preview recoverable space.
-- [ ] Offer selective developer cleanup for Xcode, Cargo, npm and Docker.
+## 1.3.1 — Smart Clean 2.0
+- [x] Ghost Apps: flag potential cache and log leftovers from removed apps.
+- [x] Review stale logs, caches and forgotten DMG and PKG installers.
+- [x] Identify unused dependencies and preview recoverable space.
+- [x] Offer selective developer cleanup for Xcode DerivedData, Cargo archives, npm caches and Docker Desktop logs.
 
-## 1.5.0 — App browser
+## 1.3.2 — App browser
 - [ ] Build a native storefront with icons, descriptions, screenshots and ratings where available.
 - [ ] Add themed collections and favorites.
 - [ ] Suggest alternatives to paid software and filter free and open source apps.
 - [ ] Queue multiple installations.
 
-## 1.6.0 — Security and privacy
+## 1.3.3 — Security and privacy
 - [ ] Show developer, signature and notarization details.
 - [ ] Warn about signing team changes and abandoned apps.
 - [ ] Show declared permissions and a Mac security report.
 
-## 1.7.0 — Backup and sync
+## 1.3.4 — Backup and sync
 - [ ] Sync Brewbit preferences through iCloud.
 - [ ] Compare installed apps and their history across Macs.
 - [ ] Restore work, home and developer profiles with one action.
 
-## 1.8.0 — Rollback
+## 1.3.5 — Rollback
 - [ ] Keep optional pre-update backups with storage limits and automatic expiry.
 - [ ] Restore compatible previous versions when available.
 - [ ] Detect launch failures after an update.
 
-## 1.9.0 — Dashboard
+## 1.3.6 — Dashboard
 - [ ] Summarize Mac health, login items and version changes.
 - [ ] Chart updates, recovered space and estimated time saved.
 - [ ] Add a macOS widget.
 
-## 2.0.0 — Interface
+## 1.3.7 — Interface
 - [ ] Redesign the main window with native controls and Liquid Glass on supported systems.
 - [ ] Refine the compact menu bar panel.
 - [ ] Add a global shortcut and Spotlight-style search.

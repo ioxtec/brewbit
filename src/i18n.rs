@@ -1260,10 +1260,10 @@ message!(
 );
 message!(
     clean_hint,
-    "Choose a group to review before removal. Sizes are estimates.",
-    "Wybierz grupę do potwierdzenia. Rozmiary są szacunkowe.",
-    "Gruppe vor dem Löschen prüfen. Größen sind Schätzungen.",
-    "Revisa un grupo antes de borrar. Tamaños estimados."
+    "Homebrew estimates appear below. Choose Ghost Apps, caches, installers or developer tools to scan them separately.",
+    "Poniżej szacunki Homebrew. Z listy wybierz Ghost Apps, pamięć podręczną, instalatory lub narzędzia programistyczne, aby je przeskanować.",
+    "Unten stehen Homebrew-Schätzungen. Ghost Apps, Caches, Installer oder Entwicklertools separat auswählen und prüfen.",
+    "Estimaciones de Homebrew. Elige Ghost Apps, cachés, instaladores o herramientas de desarrollo para analizarlos por separado."
 );
 message!(
     brew_clean,
@@ -1890,4 +1890,76 @@ message!(
     "Sprawdzam rozmiary i użycie…",
     "Größe und Nutzung werden ermittelt…",
     "Calculando tamaños y uso…"
+);
+
+message!(
+    ghost_apps,
+    "Ghost Apps · possible leftovers",
+    "Ghost Apps · możliwe pozostałości",
+    "Ghost Apps · mögliche Reste",
+    "Ghost Apps · posibles restos"
+);
+message!(
+    old_caches,
+    "Old logs and caches",
+    "Stare logi i pamięci podręczne",
+    "Alte Protokolle und Caches",
+    "Registros y cachés antiguos"
+);
+message!(
+    old_installers,
+    "Downloads · DMG and PKG",
+    "Pobrane · DMG i PKG",
+    "Downloads · DMG und PKG",
+    "Descargas · DMG y PKG"
+);
+message!(
+    trash_failure,
+    "Could not move all selected items to Trash.",
+    "Nie wszystkie wybrane pozycje udało się przenieść do Kosza.",
+    "Nicht alle Einträge konnten in den Papierkorb verschoben werden.",
+    "No se pudieron mover todos los elementos a la papelera."
+);
+message!(
+    trash_done(n),
+    "Moved to Trash · {}",
+    "Przeniesiono do Kosza · {}",
+    "Im Papierkorb · {}",
+    "En la papelera · {}"
+);
+message!(
+    to_trash,
+    "Move to Trash",
+    "Przenieś do Kosza",
+    "In den Papierkorb",
+    "Mover a la papelera"
+);
+message!(
+    review_old,
+    "At least 30 days old. Select items to review. Space is freed after emptying Trash.",
+    "Pozycje sprzed co najmniej 30 dni. Zaznacz pliki do przeglądu. Miejsce zwolni się po opróżnieniu Kosza.",
+    "Mindestens 30 Tage alt. Einträge zur Prüfung auswählen. Speicher wird nach Leeren des Papierkorbs frei.",
+    "Al menos 30 días de antigüedad. Selecciona elementos para revisar. El espacio se libera al vaciar la papelera."
+);
+message!(
+    ghost_warning,
+    "An app may still exist outside the scanned folders. Check each path.",
+    "Aplikacja może nadal znajdować się poza skanowanymi folderami. Sprawdź każdą ścieżkę.",
+    "Apps können außerhalb der geprüften Ordner liegen. Jeden Pfad prüfen.",
+    "Puede haber apps fuera de las carpetas revisadas. Comprueba cada ruta."
+);
+message!(
+    review_selection,
+    "Review selection",
+    "Sprawdź zaznaczone",
+    "Auswahl prüfen",
+    "Revisar selección"
+);
+message!(review_next, "Next", "Dalej", "Weiter", "Siguiente");
+message!(
+    pick_item,
+    "Select at least one item",
+    "Zaznacz co najmniej jedną pozycję",
+    "Mindestens einen Eintrag auswählen",
+    "Selecciona al menos un elemento"
 );

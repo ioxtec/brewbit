@@ -26,6 +26,7 @@ fn action(kind: Kind) -> &'static str {
         Kind::Install => tr::activity_install(),
         Kind::Remove => tr::activity_remove(),
         Kind::Check => tr::activity_check(),
+        Kind::Trash => tr::to_trash(),
         Kind::Cleanup => tr::brew_clean(),
         Kind::Dependencies => tr::unused_deps(),
         Kind::Downloads => tr::stale_files(),

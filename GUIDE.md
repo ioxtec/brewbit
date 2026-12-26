@@ -131,6 +131,15 @@ Unused dependencies have a separate autoremove preview. Programs installed
 outside Homebrew may still depend on them. Brewbit repeats the dry run and
 stops if it changes. Confirmed cleanup is permanent.
 
+Smart Clean 2.0 offers seven additional manual scans in the group picker, even when Homebrew cannot return a preview. Choose a group to scan it. Items must have been created and modified at least 30 days ago. Directories with newer descendants, symbolic links, hard-linked files or other volumes are skipped. The scanner skips trees over 100,000 entries or 64 levels deep.
+
+- **Ghost Apps** suggests reverse-domain folders in ~/Library/Caches and ~/Library/Logs without a matching app in the Applications folders, Launch Services or running apps. Review the paths carefully. A missing registration does not prove an uninstall.
+- **Old logs and caches** covers recognized app folders in those two locations and loose .log files in ~/Library/Logs.
+- **Installers** checks only top-level DMG and PKG files in ~/Downloads.
+- **Xcode** checks DerivedData subfolders. **Cargo** checks cached .crate downloads. **npm** checks debug logs and the entire _cacache directory only if all entries qualify. **Docker Desktop** checks host .log files only. Images, volumes and containers are outside this scan.
+
+All boxes start unchecked. Selections persist across pages. Review the selected paths and estimated size before confirming. Brewbit checks the selection again and moves eligible items to Trash. Space is reclaimed when the Trash is emptied. Monthly cleanup never includes these groups.
+
 The downloads group covers regular, single-link Homebrew cache files in
 ~/Library/Caches/Homebrew/downloads. Completed downloads must be older than
 120 days by modification time. Partial downloads ending in .incomplete must
