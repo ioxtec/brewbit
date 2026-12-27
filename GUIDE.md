@@ -350,3 +350,29 @@ not confer Developer ID trust or notarization.
 Run `./script/candidate.sh` from a clean commit on macOS with the Sparkle signing key available. It builds in a fresh directory under `target`, checks offscreen controls in all four languages, signs the update, verifies the ZIP against the previous release key and builds a test installer. It does not publish or install the candidate.
 
 The local ad hoc signature and Sparkle signature do not establish Developer ID trust. Verify Developer ID signing, notarization and Gatekeeper acceptance separately before distributing to new Macs.
+
+## Backups and Sync
+
+Open **Apps → Backups and Sync → Homebrew profiles**. Save Work, Home or
+Development to capture installed formulae and casks, including dependencies.
+Restoring selects missing packages for review. Deselect any unwanted entries
+before confirming installation. Existing packages stay in place. Profiles
+contain package names, without pinned versions, binaries or app data.
+
+By default, profiles stay in `~/Library/Application Support/Brewbit`. Enabling
+sync switches to a separate set in **iCloud Drive → Brewbit**. Save a profile
+again there to share it. Turning sync off leaves the cloud files in place.
+
+On each Mac, enable sync with the same iCloud Drive account. An existing
+cloud schedule takes precedence on first use. Saving changes to Homebrew
+interval, installation hours, automatic mode, AC, idle or self-updating app
+options publishes that schedule on the next successful exchange. Concurrent
+edits can overwrite each other. Presentation mode, Terminal prompts, Sparkle
+settings, login items, credentials and administrator permissions stay local.
+
+Brewbit exchanges files when enabled, before scheduled checks, on Sync Now
+and when comparing Macs. Allow iCloud time to deliver files. Each snapshot
+contains the computer name, Homebrew packages, top-level apps in /Applications
+and ~/Applications, available versions and up to 100 install, update or removal
+events from the last 30 days. Compare Macs lists differences under each Mac,
+followed by its recent activity. A version change appears on both sides.

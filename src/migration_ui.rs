@@ -47,7 +47,7 @@ pub fn choose(mtm: MainThreadMarker) -> Option<Task> {
     })
 }
 
-pub fn select(mtm: MainThreadMarker, packages: Vec<Package>) -> Option<Task> {
+pub fn select(mtm: MainThreadMarker, packages: Vec<Package>, profile: bool) -> Option<Task> {
     let alert = NSAlert::new(mtm);
     alert.setMessageText(&NSString::from_str(
         tr::missing_packages(packages.len()).as_str(),
@@ -71,7 +71,7 @@ pub fn select(mtm: MainThreadMarker, packages: Vec<Package>) -> Option<Task> {
         let check = unsafe { NSButton::checkboxWithTitle_target_action(&title, None, None, mtm) };
         check.setFrame(frame(6., height - 28. * (i + 1) as f64, 466., 24.));
         check.setToolTip(Some(&title));
-        check.setState(0);
+        check.setState(if profile { 1 } else { 0 });
         doc.addSubview(&check);
         checks.push(check);
     }

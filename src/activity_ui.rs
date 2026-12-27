@@ -20,7 +20,7 @@ fn duration(ms: u64) -> String {
     }
 }
 
-fn action(kind: Kind) -> &'static str {
+pub(crate) fn action(kind: Kind) -> &'static str {
     match kind {
         Kind::Update => tr::activity_update(),
         Kind::Install => tr::activity_install(),

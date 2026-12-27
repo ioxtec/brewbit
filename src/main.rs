@@ -2,6 +2,8 @@ mod activity;
 mod activity_ui;
 mod alerts;
 mod app_details;
+mod backup;
+mod backup_ui;
 mod brew;
 mod browser;
 mod catalog;

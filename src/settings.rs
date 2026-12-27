@@ -13,7 +13,7 @@ use objc2_foundation::{
 };
 use std::{process::Command, time::Duration};
 
-const HOURS: [usize; 5] = [1, 3, 6, 12, 24];
+pub(crate) const HOURS: [usize; 5] = [1, 3, 6, 12, 24];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Preferences {
@@ -62,7 +62,7 @@ impl Preferences {
         Duration::from_secs(self.hours as u64 * 3600)
     }
 
-    fn save(self) {
+    pub(crate) fn save(self) {
         let d = NSUserDefaults::standardUserDefaults();
         d.setInteger_forKey(self.start as isize, ns_string!("StartHour"));
         d.setInteger_forKey(self.end as isize, ns_string!("EndHour"));
@@ -278,7 +278,9 @@ pub fn show(mtm: MainThreadMarker, updater: &Updater) -> bool {
     if dialog.alert.runModal() != NSAlertFirstButtonReturn {
         return false;
     }
-    dialog.values().save();
+    let next = dialog.values();
+    crate::backup::mark_changed(next);
+    next.save();
     crate::cleanup::configure_monthly(dialog.options[12].state() == 1);
     for (button, key) in dialog.options[9..12].iter().zip([
         ns_string!("Quiet"),

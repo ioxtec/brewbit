@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.5
+
+- Save Work, Home and Development Homebrew profiles. Review all missing packages before installing them together.
+- Optionally share the Homebrew schedule and profiles via iCloud Drive. Compare Mac inventories and recent app activity under Apps → Backups and Sync.
+
 ## 1.3.4
 
 - Find app management, update controls, history and logs in dedicated submenus.

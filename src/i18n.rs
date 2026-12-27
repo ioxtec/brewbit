@@ -2201,3 +2201,139 @@ message!(
     "Verlauf und Protokolle",
     "Historial y registros"
 );
+
+message!(
+    backup_title,
+    "Backups and Sync",
+    "Kopie i synchronizacja",
+    "Backups und Sync",
+    "Copias y sincronización"
+);
+message!(
+    profiles,
+    "Homebrew profiles…",
+    "Profile Homebrew…",
+    "Homebrew-Profile…",
+    "Perfiles de Homebrew…"
+);
+message!(
+    cloud_off,
+    "iCloud Drive is off in Brewbit. Profiles stay on this Mac.",
+    "Synchronizacja iCloud Drive jest wyłączona w Brewbit. Profile zostają na tym Macu.",
+    "iCloud Drive ist in Brewbit aus. Profile bleiben auf diesem Mac.",
+    "iCloud Drive está desactivado en Brewbit. Los perfiles se guardan en este Mac."
+);
+message!(
+    cloud_on,
+    "iCloud Drive is on. Profiles are stored in iCloud Drive/Brewbit. Local profiles remain separate.",
+    "Synchronizacja włączona. Profile są w iCloud Drive/Brewbit. Profile lokalne pozostają osobno.",
+    "Synchronisierung aktiv. Profile liegen in iCloud Drive/Brewbit. Lokale Profile bleiben separat.",
+    "Sincronización activa. Los perfiles están en iCloud Drive/Brewbit. Los perfiles locales se mantienen aparte."
+);
+message!(
+    sync_on,
+    "Enable iCloud Drive…",
+    "Włącz iCloud Drive…",
+    "iCloud Drive aktivieren…",
+    "Activar iCloud Drive…"
+);
+message!(
+    sync_off,
+    "Stop syncing",
+    "Wyłącz synchronizację",
+    "Sync deaktivieren",
+    "Desactivar sincronización"
+);
+message!(
+    sync_now,
+    "Sync now",
+    "Synchronizuj teraz",
+    "Jetzt synchronisieren",
+    "Sincronizar ahora"
+);
+message!(
+    synced,
+    "Files saved in iCloud Drive/Brewbit. Delivery depends on iCloud.",
+    "Zapisano pliki w iCloud Drive/Brewbit. Czas przesłania zależy od iCloud.",
+    "Dateien in iCloud Drive/Brewbit gespeichert. Übertragung durch iCloud.",
+    "Archivos guardados en iCloud Drive/Brewbit. La entrega depende de iCloud."
+);
+message!(
+    sync_consent,
+    "Share this Mac’s name, app list, up to 100 recent app events and Homebrew schedule via iCloud Drive at scheduled checks. An existing cloud schedule replaces this Mac’s schedule and can enable automatic installs. Turning sync off keeps files in iCloud.",
+    "Przy planowych kontrolach Brewbit zapisze w iCloud Drive nazwę Maca, listę aplikacji, do 100 ostatnich zdarzeń i harmonogram Homebrew. Harmonogram z chmury zastąpi lokalny i może włączyć automatyczne instalacje. Wyłączenie synchronizacji pozostawi pliki w iCloud.",
+    "Bei geplanten Prüfungen teilt Brewbit Mac-Name, App-Liste, bis zu 100 App-Ereignisse und Homebrew-Zeitplan über iCloud Drive. Der Cloud-Zeitplan ersetzt den lokalen und kann automatische Installationen aktivieren. Nach dem Abschalten bleiben die Dateien in iCloud.",
+    "En revisiones programadas se comparten el nombre del Mac, las apps, hasta 100 eventos y el horario de Homebrew en iCloud Drive. El horario existente sustituye al local y puede activar instalaciones automáticas. Al desactivar, los archivos permanecen en iCloud."
+);
+message!(
+    cloud_missing,
+    "Check iCloud Drive and local file access.",
+    "Sprawdź dostęp do iCloud Drive i plików lokalnych.",
+    "Zugriff auf iCloud Drive und lokale Dateien prüfen.",
+    "Comprueba el acceso a iCloud Drive y archivos locales."
+);
+message!(
+    bad_schedule,
+    "Invalid schedule.",
+    "Nieprawidłowy harmonogram.",
+    "Ungültiger Zeitplan.",
+    "Horario no válido."
+);
+message!(
+    profile_hint,
+    "Save the current Homebrew list or review missing packages before installing. Nothing is removed.",
+    "Zapisz listę pakietów Homebrew lub przejrzyj brakujące przed instalacją. Nic nie zostanie usunięte.",
+    "Homebrew-Liste speichern oder fehlende Pakete vor der Installation prüfen. Nichts wird entfernt.",
+    "Guarda la lista de Homebrew o revisa los paquetes pendientes antes de instalar. No se elimina nada."
+);
+message!(profile_home, "Home", "Dom", "Privat", "Casa");
+message!(profile_work, "Work", "Praca", "Arbeit", "Trabajo");
+message!(
+    profile_dev,
+    "Development",
+    "Programowanie",
+    "Entwicklung",
+    "Desarrollo"
+);
+message!(
+    overwrite_profile,
+    "Replace this saved profile?",
+    "Zastąpić zapisany profil?",
+    "Gespeichertes Profil ersetzen?",
+    "¿Reemplazar el perfil guardado?"
+);
+message!(
+    no_profile,
+    "Save this profile first.",
+    "Najpierw zapisz ten profil.",
+    "Profil zuerst speichern.",
+    "Primero guarda este perfil."
+);
+message!(
+    compare_macs,
+    "Compare Macs…",
+    "Porównaj Maki…",
+    "Macs vergleichen…",
+    "Comparar Macs…"
+);
+message!(
+    no_macs,
+    "No other Mac yet. Enable sync on another Mac using the same iCloud Drive.",
+    "Brak danych z drugiego Maca. Włącz na nim synchronizację z tym samym iCloud Drive.",
+    "Noch kein anderer Mac. Sync auf einem weiteren Mac mit demselben iCloud Drive aktivieren.",
+    "Activa la sincronización en otro Mac con el mismo iCloud Drive."
+);
+message!(
+    compare_hint,
+    "+ Only on this Mac or a different version. History follows each list.",
+    "+ Tylko na wskazanym Macu lub inna wersja. Pod każdą listą jest historia.",
+    "+ Nur auf dem jeweiligen Mac oder andere Version. Verlauf unter jeder Liste.",
+    "+ Solo en el Mac indicado u otra versión. Historial debajo de cada lista."
+);
+message!(
+    cloud_failed,
+    "Last sync failed. Check iCloud Drive and try again. Profiles use the cloud folder.",
+    "Ostatnia synchronizacja nie powiodła się. Sprawdź iCloud Drive i spróbuj ponownie. Profile korzystają z folderu w chmurze.",
+    "Letzte Synchronisierung fehlgeschlagen. iCloud Drive prüfen und erneut versuchen. Profile nutzen den Cloud-Ordner.",
+    "Error en la última sincronización. Comprueba iCloud Drive y vuelve a intentarlo. Los perfiles usan la carpeta en la nube."
+);

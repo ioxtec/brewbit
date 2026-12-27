@@ -234,7 +234,7 @@ pub(crate) fn build(index: Index, mut installed: HashSet<String>, roots: &[PathB
     lib
 }
 
-fn standalone(path: PathBuf) -> Option<App> {
+pub(crate) fn standalone(path: PathBuf) -> Option<App> {
     let file = path.join("Contents/Info.plist");
     if file.is_symlink() || !file.is_file() || file.metadata().ok()?.len() > 2_000_000 {
         return None;

@@ -73,22 +73,25 @@
 - [x] Warn about signing team changes and abandoned apps.
 - [x] Show declared permissions and a Mac security report.
 
-## 1.3.4 — Backup and sync
-- [ ] Sync Brewbit preferences through iCloud.
-- [ ] Compare installed apps and their history across Macs.
-- [ ] Restore work, home and developer profiles with one action.
+## 1.3.4 — Menu
+- [x] Group app management, update controls, logs and Brewbit actions.
 
-## 1.3.5 — Rollback
+## 1.3.5 — Backup and sync
+- [x] Sync Homebrew scheduling preferences through iCloud Drive.
+- [x] Compare installed apps and their history across Macs.
+- [x] Restore work, home and developer Homebrew profiles with one install confirmation.
+
+## 1.3.6 — Rollback
 - [ ] Keep optional pre-update backups with storage limits and automatic expiry.
 - [ ] Restore compatible previous versions when available.
 - [ ] Detect launch failures after an update.
 
-## 1.3.6 — Dashboard
+## 1.3.7 — Dashboard
 - [ ] Summarize Mac health, login items and version changes.
 - [ ] Chart updates, recovered space and estimated time saved.
 - [ ] Add a macOS widget.
 
-## 1.3.7 — Interface
+## 1.3.8 — Interface
 - [ ] Redesign the main window with native controls and Liquid Glass on supported systems.
 - [ ] Refine the compact menu bar panel.
 - [ ] Add a global shortcut and Spotlight-style search.

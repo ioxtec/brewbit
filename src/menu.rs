@@ -188,6 +188,12 @@ define_class!(
             self.start(Trigger::Manual);
         }
 
+        #[unsafe(method(backupProfiles:))]
+        fn backup_profiles(&self, _sender:&AnyObject) {
+            self.ivars().panel.close();
+            if let Some(task)=crate::backup_ui::choose(self.mtm()){self.maintenance(task)}
+        }
+
         #[unsafe(method(migratePackages:))]
         fn migrate(&self, _sender: &AnyObject) {
             self.ivars().panel.close();
@@ -470,6 +476,7 @@ impl Controller {
         let (refresh, title) = match &task {
             Task::Privacy(_) => (false, tr::sec_scanning()),
             Task::Security(online) => (*online, tr::sec_scanning()),
+            Task::Compare | Task::Sync(_) | Task::Profile(_) => (false, tr::backup_title()),
             Task::Export(_) | Task::Import(_) => (false, tr::migration()),
             Task::Restore(_) | Task::InstallMas => (true, tr::installing()),
             Task::Trash(..) => (false, tr::cleaning()),
@@ -588,6 +595,12 @@ impl Controller {
         self.browser().update(true, tr::checking_available());
         self.draw();
         state.worker.replace(Some(thread::spawn(move || {
+            let prefs = if trigger == Trigger::Scheduled && crate::backup::enabled() {
+                crate::backup::scheduled();
+                Preferences::load()
+            } else {
+                prefs
+            };
             let mut retryable = false;
             let mut check = brew::check(
                 trigger,
@@ -944,6 +957,12 @@ impl Controller {
             true,
         );
         apps.addItem(&NSMenuItem::separatorItem(mtm));
+        add(
+            &apps,
+            tr::backup_title(),
+            Some(sel!(backupProfiles:)),
+            !busy,
+        );
         add(&apps, tr::migration(), Some(sel!(migratePackages:)), !busy);
 
         let updates = group(tr::updates_menu());
@@ -1145,6 +1164,7 @@ pub fn run(verify: bool, interface_only: bool) {
             let browser = controller.browser();
             browser.verify_inventory();
             cleanup_ui::verify(mtm);
+            crate::backup_ui::verify(mtm);
             crate::security_ui::verify(mtm);
             state.panel.render(&controller, &d, browser, updater);
             assert!(state.panel.popover().contentSize().height > 0.);

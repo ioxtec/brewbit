@@ -13,6 +13,9 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
 pub enum Task {
+    Sync(bool),
+    Compare,
+    Profile(std::path::PathBuf),
     InstallMas,
     Security(bool),
     Privacy(std::path::PathBuf),
@@ -27,6 +30,8 @@ pub enum Task {
     Remove(uninstall::Plan),
 }
 pub enum Preview {
+    Comparison(Vec<crate::backup::Comparison>),
+    Profile(Vec<crate::migration::Package>),
     Security(crate::security::Report),
     Packages(Vec<crate::migration::Package>),
     Groups(Vec<Result<Group>>),
@@ -37,6 +42,15 @@ pub enum Preview {
 impl Task {
     pub fn run(self, progress: impl FnMut(String)) -> Result<Preview> {
         match self {
+            Self::Compare => crate::backup::compare().map(Preview::Comparison),
+            Self::Sync(enable) => {
+                crate::backup::sync()?;
+                if enable {
+                    crate::backup::enable(true)
+                }
+                Ok(Preview::Finished(tr::synced().into()))
+            }
+            Self::Profile(path) => crate::migration::missing(&path).map(Preview::Profile),
             Self::InstallMas => {
                 let start = std::time::Instant::now();
                 let result = cleanup::brew_output(&["install", "--formula", "mas"]);
@@ -292,11 +306,16 @@ fn uninstall_dialog(mtm: MainThreadMarker, mut plan: uninstall::Plan) -> Option<
 pub fn present(mtm: MainThreadMarker, result: Result<Preview>) -> Option<Task> {
     NSApplication::sharedApplication(mtm).activate();
     match result {
+        Ok(Preview::Comparison(reports)) => {
+            crate::backup_ui::compare(mtm, reports);
+            None
+        }
+        Ok(Preview::Profile(packages)) => crate::migration_ui::select(mtm, packages, true),
         Ok(Preview::Security(report)) => {
             crate::security_ui::show(mtm, report);
             None
         }
-        Ok(Preview::Packages(packages)) => crate::migration_ui::select(mtm, packages),
+        Ok(Preview::Packages(packages)) => crate::migration_ui::select(mtm, packages, false),
         Ok(Preview::Items(kind, items)) => review_items(mtm, kind, items),
         Ok(Preview::Groups(groups)) => smart_clean(mtm, groups),
         Ok(Preview::App(plan)) => uninstall_dialog(mtm, *plan),
