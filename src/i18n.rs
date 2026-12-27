@@ -2186,3 +2186,18 @@ message!(
     "⚠ Archiviertes GitHub-Repository",
     "⚠ Repositorio de GitHub archivado"
 );
+
+message!(
+    updates_menu,
+    "Updates",
+    "Aktualizacje",
+    "Updates",
+    "Actualizaciones"
+);
+message!(
+    history_logs_menu,
+    "History and Logs",
+    "Historia i dzienniki",
+    "Verlauf und Protokolle",
+    "Historial y registros"
+);

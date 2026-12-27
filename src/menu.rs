@@ -911,7 +911,16 @@ impl Controller {
         let busy = self.ivars().worker.borrow().is_some();
         let menu = NSMenu::new(mtm);
         menu.setAutoenablesItems(false);
-        let add = |text: &str, action: Option<Sel>, enabled: bool| {
+        let group = |title: &str| {
+            let parent = NSMenuItem::new(mtm);
+            parent.setTitle(&NSString::from_str(title));
+            let submenu = NSMenu::new(mtm);
+            submenu.setAutoenablesItems(false);
+            parent.setSubmenu(Some(&submenu));
+            menu.addItem(&parent);
+            submenu
+        };
+        let add = |target: &NSMenu, text: &str, action: Option<Sel>, enabled: bool| {
             let item = NSMenuItem::new(mtm);
             item.setTitle(&NSString::from_str(text));
             item.setEnabled(enabled);
@@ -922,18 +931,35 @@ impl Controller {
                     item.setTarget(Some(self));
                 }
             }
-            menu.addItem(&item);
+            target.addItem(&item);
         };
-        add(tr::search_apps(), Some(sel!(browseApps:)), true);
-        add(tr::sources_title(), Some(sel!(updateSources:)), !busy);
-        add(tr::sec_title(), Some(sel!(packageSecurity:)), !busy);
-        add(tr::activity_title(), Some(sel!(showActivity:)), true);
-        add("Smart Clean…", Some(sel!(smartClean:)), !busy);
+
+        let apps = group(tr::apps());
+        add(&apps, tr::search_apps(), Some(sel!(browseApps:)), true);
         let suggestions = self.browser().library.borrow().suggestions;
-        add(&tr::adopt_menu(suggestions), Some(sel!(suggestions:)), true);
-        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        add(
+            &apps,
+            &tr::adopt_menu(suggestions),
+            Some(sel!(suggestions:)),
+            true,
+        );
+        apps.addItem(&NSMenuItem::separatorItem(mtm));
+        add(&apps, tr::migration(), Some(sel!(migratePackages:)), !busy);
+
+        let updates = group(tr::updates_menu());
+        add(
+            &updates,
+            tr::sources_title(),
+            Some(sel!(updateSources:)),
+            !busy,
+        );
         if self.ivars().dashboard.borrow().admin {
-            add(tr::terminal_menu(), Some(sel!(openTerminal:)), true);
+            add(
+                &updates,
+                tr::terminal_menu(),
+                Some(sel!(openTerminal:)),
+                true,
+            );
         }
         let mut choices = Vec::new();
         for r in crate::policy::rules().unwrap_or_default() {
@@ -978,32 +1004,51 @@ impl Controller {
                 submenu.addItem(&item);
             }
             parent.setSubmenu(Some(&submenu));
-            menu.addItem(&parent);
+            updates.addItem(&parent);
         }
-        add(tr::migration(), Some(sel!(migratePackages:)), !busy);
-        add(tr::helper_menu(), Some(sel!(manageInstaller:)), !busy);
-        add(tr::settings_menu(), Some(sel!(openSettings:)), !busy);
-
+        updates.addItem(&NSMenuItem::separatorItem(mtm));
         add(
+            &updates,
+            tr::helper_menu(),
+            Some(sel!(manageInstaller:)),
+            !busy,
+        );
+
+        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        add(&menu, tr::sec_title(), Some(sel!(packageSecurity:)), !busy);
+        add(&menu, "Smart Clean…", Some(sel!(smartClean:)), !busy);
+        let history = group(tr::history_logs_menu());
+        add(
+            &history,
+            tr::activity_title(),
+            Some(sel!(showActivity:)),
+            true,
+        );
+        history.addItem(&NSMenuItem::separatorItem(mtm));
+        add(
+            &history,
             tr::open_log(),
             Some(sel!(openLog:)),
             brew::log_path().exists(),
         );
-        menu.addItem(&NSMenuItem::separatorItem(mtm));
         if brew::log_path()
             .with_file_name("Brewbit-install.log")
             .exists()
         {
-            add(tr::install_log(), Some(sel!(installLog:)), true);
+            add(&history, tr::install_log(), Some(sel!(installLog:)), true);
         }
         let updater = &self.ivars().updater;
         menu.addItem(&NSMenuItem::separatorItem(mtm));
+        add(&menu, tr::settings_menu(), Some(sel!(openSettings:)), !busy);
+        let about = group("Brewbit");
         add(
+            &about,
             &format!("Brewbit {}", crate::updater::version()),
             None,
             false,
         );
         add(
+            &about,
             if updater.pending() {
                 tr::restart()
             } else {
@@ -1014,11 +1059,11 @@ impl Controller {
         );
         let details = updater.details();
         if !details.is_empty() {
-            add(&details, None, false);
+            add(&about, &details, None, false);
         }
-        add(tr::changes(), Some(sel!(releaseNotes:)), true);
+        add(&about, tr::changes(), Some(sel!(releaseNotes:)), true);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        add(tr::quit(), Some(sel!(terminate:)), !busy);
+        add(&menu, tr::quit(), Some(sel!(terminate:)), !busy);
         menu.popUpMenuPositioningItem_atLocation_inView(
             None,
             objc2_foundation::NSPoint::new(0., 0.),
