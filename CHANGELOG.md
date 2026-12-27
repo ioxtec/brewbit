@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.4
+
+- Find app management, update controls, history and logs in dedicated submenus.
+- Check Brewbit's own version, update status and release notes together in the Brewbit submenu.
+
 ## 1.3.3
 
 - Assign the installed Brewbit bundle to the active Mac administrator when permitted, reducing Sparkle authorization prompts.
