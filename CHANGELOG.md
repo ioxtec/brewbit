@@ -5,6 +5,9 @@
 - Search local apps and Brewbit actions with Option-Command-B. Send a query to the Homebrew catalog without installing anything.
 - Jump to search and Mac overview from the compact menu panel, filter version changes and use a native glass sidebar on supported Macs.
 - Open Quick Search, Mac Overview and the app catalog with Apple Shortcuts.
+- Track updates, disk space and version changes in Mac overview. Add a weekly Brewbit widget to your desktop.
+- Optionally keep local copies of supported apps and restore a previous version after an update.
+- Save Homebrew profiles, compare Macs and opt in to schedule sync through iCloud Drive.
 
 ## 1.3.7
 
