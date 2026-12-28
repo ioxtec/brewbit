@@ -87,9 +87,10 @@
 - [x] Flag rejected launches from the app browser and matching post-update macOS crash reports.
 
 ## 1.3.7 — Dashboard
-- [ ] Summarize Mac health, login items and version changes.
-- [ ] Chart updates, recovered space and estimated time saved.
-- [ ] Add a macOS widget.
+- [x] Summarize Mac health, Brewbit login status, launch agent files and version changes.
+- [x] Chart updates, recovered space and estimated time saved.
+- [x] Add small and medium macOS widgets.
+- [ ] Verify WidgetKit gallery registration and shared activity on a Developer ID signed installation.
 
 ## 1.3.8 — Interface
 - [ ] Redesign the main window with native controls and Liquid Glass on supported systems.

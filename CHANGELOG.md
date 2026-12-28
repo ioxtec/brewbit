@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.7
+
+- Open Mac overview from the menu for interactive 7- and 30-day charts, version changes, protection status, disk space and login information.
+- Review successful updates, reclaimed space and estimated hands-on time saved, assuming 30 seconds per successful update.
+- Add a small or medium Brewbit widget for the past week. Only aggregate counts and byte totals are shared.
+
 ## 1.3.6
 
 - Optionally save local copies before eligible Homebrew, Sparkle and GitHub app updates. Choose a storage limit and expiry period.

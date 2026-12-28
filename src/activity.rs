@@ -92,10 +92,12 @@ fn append(file: &Path, entries: Vec<Entry>, time: u64) -> io::Result<()> {
 
 // The menu serializes all jobs through one worker. A failed log write must never retry an install.
 pub fn record(entries: Vec<Entry>) {
-    if !entries.is_empty()
-        && let Err(e) = path().and_then(|p| append(&p, entries, now()))
-    {
-        eprintln!("Cannot save activity: {e}");
+    if entries.is_empty() {
+        return;
+    }
+    match path().and_then(|p| append(&p, entries, now())) {
+        Ok(()) => crate::dashboard::refresh_widget(),
+        Err(e) => eprintln!("Cannot save activity: {e}"),
     }
 }
 

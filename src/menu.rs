@@ -256,6 +256,9 @@ define_class!(
             }
         }
 
+        #[unsafe(method(showDashboard:))]
+        fn show_dashboard(&self,_sender:&AnyObject){ self.maintenance(Task::Dashboard); }
+
         #[unsafe(method(showActivity:))]
         fn show_activity(&self,_sender:&AnyObject) {
             self.ivars().panel.close();
@@ -477,6 +480,7 @@ impl Controller {
         }
         state.panel.close();
         let (refresh, title) = match &task {
+            Task::Dashboard => (false, tr::dashboard_title()),
             Task::RollbackList | Task::Rollback(_) | Task::Retention => {
                 (false, tr::rollback_title())
             }
@@ -602,6 +606,7 @@ impl Controller {
         self.draw();
         state.worker.replace(Some(thread::spawn(move || {
             if trigger == Trigger::Scheduled {
+                crate::dashboard::refresh_widget();
                 crate::rollback::prune()
             }
             let prefs = if trigger == Trigger::Scheduled && crate::backup::enabled() {
@@ -956,6 +961,12 @@ impl Controller {
             target.addItem(&item);
         };
 
+        add(
+            &menu,
+            tr::dashboard_title(),
+            Some(sel!(showDashboard:)),
+            !busy,
+        );
         let apps = group(tr::apps());
         add(&apps, tr::search_apps(), Some(sel!(browseApps:)), true);
         let suggestions = self.browser().library.borrow().suggestions;
@@ -1181,6 +1192,15 @@ pub fn run(verify: bool, interface_only: bool) {
             cleanup_ui::verify(mtm);
             crate::backup_ui::verify(mtm);
             crate::rollback_ui::verify(mtm);
+            crate::dashboard::show(
+                mtm,
+                serde_json::json!({
+                    "summary":{"at":1700000000,"days":{}},
+                    "changes":[], "guards":[], "agents":[], "login":false
+                })
+                .to_string(),
+            )
+            .expect("Embedded dashboard rendering failed");
             crate::security_ui::verify(mtm);
             state.panel.render(&controller, &d, browser, updater);
             assert!(state.panel.popover().contentSize().height > 0.);

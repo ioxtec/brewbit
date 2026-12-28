@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 stage=$(mktemp -d "$PWD/target/ui-check.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
+xcrun swiftc -parse-as-library dashboard/Summary.swift script/test_dashboard.swift -o "$stage/test-dashboard"
+TZ=America/Los_Angeles "$stage/test-dashboard"
 app="$stage/Brewbit.app"
 ditto "${BREWBIT_DIST:-dist}/Brewbit.app" "$app"
 plutil -replace CFBundleIdentifier -string local.hoxim.brewbit.quality "$app/Contents/Info.plist"

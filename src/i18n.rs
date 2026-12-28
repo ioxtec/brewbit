@@ -2438,3 +2438,17 @@ message!(
     "Speicherlimit · {} GB",
     "Límite de espacio · {} GB"
 );
+message!(
+    dashboard_title,
+    "Dashboard",
+    "Przegląd Maca",
+    "Übersicht",
+    "Panel del Mac"
+);
+message!(
+    dashboard_error,
+    "Cannot load the dashboard.",
+    "Nie można otworzyć przeglądu Maca.",
+    "Übersicht nicht verfügbar.",
+    "No se puede abrir el panel."
+);

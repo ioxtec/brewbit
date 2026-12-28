@@ -30,6 +30,7 @@ cp assets/NOTICE.txt assets/pipx-LICENSE "$notices/"
 cp assets/devicon/LICENSE "$notices/devicon/"
 cp script/Upgrade.command "$app/Contents/Resources/"
 ./script/package_helper.sh
+./script/dashboard.sh "$app"
 xcrun swift script/app_icon.swift assets/Brewbit.svg target/Brewbit.iconset
 iconutil -c icns target/Brewbit.iconset -o "$app/Contents/Resources/Brewbit.icns"
 plutil -replace CFBundleIconFile -string Brewbit.icns "$app/Contents/Info.plist"

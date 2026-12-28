@@ -407,3 +407,24 @@ plugins or helper tools. Newer data may be incompatible with older apps.
 Brewbit adds an update rule for the rejected external release. Homebrew
 receipts are unchanged, so Homebrew may still show the newer version.
 Use Homebrew to reinstall the current cask if you need to reconcile it.
+
+## Mac overview and widget
+
+Open **Mac overview** from the menu. Select a metric to switch the chart
+and use the 7- or 30-day control to change the period. Dates use the
+local calendar. Each successful update counts once. Time saved is an
+estimate of 30 seconds of interaction per update. Reclaimed space is based
+on successful activity records with reported byte counts. Reopen the
+dashboard for a fresh reading.
+
+The health panel includes protection checks, available home volume space
+and Brewbit's own login status. Agent files lists unique plist names from
+the user and system Library/LaunchAgents directories. A file does not
+prove that an agent is enabled. Open Login Settings for the system list.
+
+After launching a Developer ID signed installation, choose Edit Widgets
+on the desktop and search for Brewbit. The widget shows seven calendar
+days of activity. macOS schedules refreshes. The shared app group holds
+only a timestamp and daily counts of updates, failures and reclaimed bytes.
+The app's local history retains package names and version details.
+Ad hoc builds can render the dashboard but lack the production app group.

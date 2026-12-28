@@ -35,7 +35,7 @@ fn state(text: &str, on: &str, off: &str) -> Option<bool> {
         _ => None,
     }
 }
-pub(super) fn protections(report: &mut Report) {
+pub(crate) fn protections(report: &mut Report) {
     for (name, cmd, arg, on, off) in [
         (
             "FileVault",

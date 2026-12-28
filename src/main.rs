@@ -9,6 +9,7 @@ mod browser;
 mod catalog;
 mod cleanup;
 mod cleanup_ui;
+mod dashboard;
 mod discovery;
 mod i18n;
 mod icons;

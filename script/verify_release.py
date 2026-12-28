@@ -52,6 +52,19 @@ def verify(directory):
         app = Path(tmp) / "Brewbit.app"
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
         require(info["CFBundleShortVersionString"] == version, "Archive version mismatch")
+        widget = app / "Contents/PlugIns/BrewbitWidget.appex"
+        widget_info = plistlib.loads((widget / "Contents/Info.plist").read_bytes())
+        require((app / "Contents/Frameworks/BrewbitDashboard.dylib").is_file(), "Missing dashboard")
+        require(widget_info["CFBundleIdentifier"] == info["CFBundleIdentifier"] + ".widget", "Widget ID mismatch")
+        for key in ("CFBundleVersion", "CFBundleShortVersionString"):
+            require(widget_info[key] == info[key], f"Widget {key} mismatch")
+        if os.environ.get("APPLE_RELEASE") or info.get("BrewbitWidgetGroup"):
+            require(widget_info["BrewbitWidgetGroup"] == info["BrewbitWidgetGroup"], "Widget group mismatch")
+            for target in (app, widget):
+                rights = plistlib.loads(subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", target]))
+                require(rights["com.apple.security.application-groups"] == [info["BrewbitWidgetGroup"]], "App group mismatch")
+                if target == widget:
+                    require(rights["com.apple.security.app-sandbox"] is True, "Widget sandbox missing")
         build = int(info["CFBundleVersion"])
         require(build == int(git("rev-list", "--count", "HEAD")) > int(git("rev-list", "--count", tag)),
                 "Unexpected Sparkle build number")
