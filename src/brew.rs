@@ -318,6 +318,16 @@ fn cycle_with_index(
             continue;
         }
         let start = Instant::now();
+        let backup = if plan.security && p.cask {
+            crate::rollback::cask(&p.name, data.as_ref())
+        } else {
+            None
+        };
+        if backup.is_some() && (plan.is_running)(&names) {
+            waiting.insert(p.name.clone(), names);
+            send(Event::Step(index, Stage::Running));
+            continue;
+        }
         let result = upgrade_one(plan, p, dynamic, &mut run, |stage| {
             send(Event::Step(index, stage))
         });
@@ -334,6 +344,7 @@ fn cycle_with_index(
             installer_errors.push(format!("{} — {}", p.name, e));
             send(Event::Step(index, Stage::Failed));
         } else {
+            crate::rollback::finish(backup);
             let mut entry = Entry::new(Kind::Update, &p.name, &p.versions(), start, true);
             entry.status = Status::Unverified;
             attempts.push((entry, p.cask));

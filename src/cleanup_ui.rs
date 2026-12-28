@@ -13,6 +13,9 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
 pub enum Task {
+    RollbackList,
+    Rollback(Box<crate::rollback::Item>),
+    Retention,
     Sync(bool),
     Compare,
     Profile(std::path::PathBuf),
@@ -30,6 +33,7 @@ pub enum Task {
     Remove(uninstall::Plan),
 }
 pub enum Preview {
+    Copies(Vec<crate::rollback::Item>),
     Comparison(Vec<crate::backup::Comparison>),
     Profile(Vec<crate::migration::Package>),
     Security(crate::security::Report),
@@ -42,6 +46,12 @@ pub enum Preview {
 impl Task {
     pub fn run(self, progress: impl FnMut(String)) -> Result<Preview> {
         match self {
+            Self::RollbackList => Ok(Preview::Copies(crate::rollback::list())),
+            Self::Rollback(item) => crate::rollback::restore(*item).map(Preview::Finished),
+            Self::Retention => {
+                crate::rollback::prune();
+                Ok(Preview::Finished(tr::retention_saved().into()))
+            }
             Self::Compare => crate::backup::compare().map(Preview::Comparison),
             Self::Sync(enable) => {
                 crate::backup::sync()?;
@@ -306,6 +316,7 @@ fn uninstall_dialog(mtm: MainThreadMarker, mut plan: uninstall::Plan) -> Option<
 pub fn present(mtm: MainThreadMarker, result: Result<Preview>) -> Option<Task> {
     NSApplication::sharedApplication(mtm).activate();
     match result {
+        Ok(Preview::Copies(items)) => crate::rollback_ui::show(mtm, items),
         Ok(Preview::Comparison(reports)) => {
             crate::backup_ui::compare(mtm, reports);
             None

@@ -2337,3 +2337,104 @@ message!(
     "Letzte Synchronisierung fehlgeschlagen. iCloud Drive prüfen und erneut versuchen. Profile nutzen den Cloud-Ordner.",
     "Error en la última sincronización. Comprueba iCloud Drive y vuelve a intentarlo. Los perfiles usan la carpeta en la nube."
 );
+
+message!(
+    rollback_title,
+    "Previous app versions",
+    "Poprzednie wersje aplikacji",
+    "Frühere App-Versionen",
+    "Versiones anteriores"
+);
+message!(
+    rollback_action,
+    "Restore",
+    "Przywróć",
+    "Wiederherstellen",
+    "Restaurar"
+);
+message!(
+    rollback_on(gb, days),
+    "Local backups · {} GB · {} days",
+    "Kopie lokalne · {} GB · {} dni",
+    "Lokale Kopien · {} GB · {} Tage",
+    "Copias locales · {} GB · {} días"
+);
+message!(
+    rollback_off,
+    "Saving new copies is off.",
+    "Zapisywanie nowych kopii jest wyłączone.",
+    "Neue Kopien sind deaktiviert.",
+    "Las nuevas copias están desactivadas."
+);
+message!(
+    no_copies,
+    "No matching previous versions. Enable backups before the next update.",
+    "Brak pasujących kopii. Włącz zapisywanie kopii przed kolejną aktualizacją.",
+    "Keine passenden Kopien. Vor dem nächsten Update aktivieren.",
+    "No hay copias compatibles. Actívalas antes de actualizar."
+);
+message!(
+    keep_copies,
+    "Keep a copy before updating",
+    "Zachowuj kopię przed aktualizacją",
+    "Vor dem Update eine Kopie sichern",
+    "Guardar una copia antes de actualizar"
+);
+message!(retain_days(n), "{} days", "{} dni", "{} Tage", "{} días");
+message!(
+    retention_saved,
+    "Backup settings saved.",
+    "Zapisano ustawienia kopii.",
+    "Einstellungen gespeichert.",
+    "Preferencias guardadas."
+);
+message!(
+    retention_hint,
+    "For supported signed apps updated by Brewbit. Older copies beyond either limit are deleted when saving and during checks. Updates may proceed without a copy.",
+    "Dotyczy obsługiwanych, podpisanych aplikacji aktualizowanych przez Brewbit. Przy zapisie i podczas kontroli starsze kopie przekraczające limit miejsca lub wieku zostaną usunięte. Aktualizacja może odbyć się bez kopii.",
+    "Für unterstützte signierte Apps. Alte Kopien über dem Zeit- oder Speicherlimit werden beim Speichern und Prüfen gelöscht. Updates sind auch ohne Kopie möglich.",
+    "Para apps firmadas compatibles. Al guardar y revisar se eliminan las copias que superan el límite de tiempo o espacio. Las actualizaciones pueden continuar sin copia."
+);
+message!(
+    rollback_hint,
+    "⚠ Opening failed or macOS reported a crash for the new version. Quit the app before restoring.",
+    "⚠ Nie udało się otworzyć aplikacji lub macOS zgłosił awarię nowej wersji. Zamknij aplikację przed przywróceniem.",
+    "⚠ Start fehlgeschlagen oder Absturz der neuen Version gemeldet. App vor Wiederherstellung beenden.",
+    "⚠ Error al abrir o fallo de la nueva versión. Cierra la app antes de restaurar."
+);
+message!(
+    rollback_confirm,
+    "Replace the installed app? Older versions may lack security fixes. Data is not restored and may be incompatible. Brewbit will skip this version for external updates.",
+    "Zastąpić zainstalowaną aplikację? Starsza wersja może nie mieć poprawek bezpieczeństwa. Dane pozostaną bez zmian i mogą być niezgodne. Przy aktualizacjach zewnętrznych Brewbit pominie wycofaną wersję.",
+    "Installierte App ersetzen? Sicherheitsupdates können fehlen. Daten bleiben unverändert und eventuell inkompatibel. Brewbit überspringt diese externe Version.",
+    "¿Reemplazar la app? Pueden faltar parches de seguridad. Los datos no cambian y podrían ser incompatibles. Brewbit omitirá esta versión externa."
+);
+message!(
+    receipt_warning,
+    "Homebrew will still report the newer version. Only the app bundle changes.",
+    "Homebrew nadal będzie zgłaszać nowszą wersję. Zmieni się tylko pakiet .app.",
+    "Homebrew zeigt weiterhin die neuere Version. Nur die App wird ersetzt.",
+    "Homebrew seguirá indicando la versión más nueva. Solo cambia la app."
+);
+message!(
+    rollback_done,
+    "Previous version restored.",
+    "Przywrócono poprzednią wersję.",
+    "Frühere Version wiederhergestellt.",
+    "Se restauró la versión anterior."
+);
+message!(
+    rollback_denied,
+    "Could not restore. Check the version, signature, compatibility and write access.",
+    "Nie udało się przywrócić. Sprawdź wersję, podpis, zgodność i uprawnienia do zapisu.",
+    "Version, Signatur, Kompatibilität und Schreibzugriff prüfen.",
+    "Comprueba la versión, firma, compatibilidad y permisos de escritura."
+);
+
+message!(
+    retain_size(n),
+    "Storage limit · {} GB",
+    "Limit miejsca · {} GB",
+    "Speicherlimit · {} GB",
+    "Límite de espacio · {} GB"
+);

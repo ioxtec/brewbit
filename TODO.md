@@ -82,9 +82,9 @@
 - [x] Restore work, home and developer Homebrew profiles with one install confirmation.
 
 ## 1.3.6 — Rollback
-- [ ] Keep optional pre-update backups with storage limits and automatic expiry.
-- [ ] Restore compatible previous versions when available.
-- [ ] Detect launch failures after an update.
+- [x] Keep optional pre-update backups with storage limits and automatic expiry.
+- [x] Restore compatible previous versions when available.
+- [x] Flag rejected launches from the app browser and matching post-update macOS crash reports.
 
 ## 1.3.7 — Dashboard
 - [ ] Summarize Mac health, login items and version changes.

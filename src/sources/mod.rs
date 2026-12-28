@@ -1,7 +1,7 @@
 //! Additional providers are explicitly enabled and never enter Homebrew's upgrade queue.
 mod archive;
-mod feeds;
-mod install;
+pub(crate) mod feeds;
+pub(crate) mod install;
 pub mod ui;
 use crate::{
     catalog::{self, Library, Status},

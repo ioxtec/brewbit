@@ -179,7 +179,7 @@ fn succeeds(tool: &str, args: &[&str], path: &Path) -> Option<()> {
         .ok()?;
     crate::process::wait(child, 90)?.success().then_some(())
 }
-pub(super) fn team(path: &Path) -> Option<String> {
+pub(crate) fn team(path: &Path) -> Option<String> {
     succeeds(
         "/usr/bin/codesign",
         &[
@@ -202,7 +202,7 @@ pub(super) fn team(path: &Path) -> Option<String> {
     (output.status.success() && id.len() == 10 && id.bytes().all(|b| b.is_ascii_alphanumeric()))
         .then(|| id.into())
 }
-pub(super) fn compatible(path: &Path, system: &str) -> Option<()> {
+pub(crate) fn compatible(path: &Path, system: &str) -> Option<()> {
     let info = metadata(path)?;
     if info.get("CFBundlePackageType")?.as_string()? != "APPL" {
         return None;
@@ -221,7 +221,7 @@ pub(super) fn compatible(path: &Path, system: &str) -> Option<()> {
     succeeds("/usr/bin/lipo", &["-verify_arch", "arm64"], &bin)?;
     succeeds("/usr/sbin/spctl", &["--assess", "--type", "execute"], path)
 }
-fn swap(a: &Path, b: &Path) -> Option<()> {
+pub(crate) fn swap(a: &Path, b: &Path) -> Option<()> {
     let a = CString::new(a.as_os_str().as_encoded_bytes()).ok()?;
     let b = CString::new(b.as_os_str().as_encoded_bytes()).ok()?;
     // SAFETY: Both NUL-terminated paths live through this atomic filesystem operation.
@@ -263,6 +263,7 @@ fn replace(path: &Path, u: &Update, ready: impl Fn() -> bool) -> Option<()> {
         return None;
     }
     compatible(&app, system)?;
+    let backup = crate::rollback::capture(path, None);
     if !original.unchanged() || !matches_version(path, u, &u.current) || !ready() {
         return None;
     }
@@ -272,6 +273,7 @@ fn replace(path: &Path, u: &Update, ready: impl Fn() -> bool) -> Option<()> {
         swap(path, &app)?;
         return None;
     }
+    crate::rollback::finish(backup);
     Some(())
 }
 

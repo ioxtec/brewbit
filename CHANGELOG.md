@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.6
+
+- Optionally save local copies before eligible Homebrew, Sparkle and GitHub app updates. Choose a storage limit and expiry period.
+- Review previous versions under Apps → Previous app versions. Restore a compatible signed app after confirmation.
+- Flag launch requests rejected in the app browser and recent macOS crash reports matching the updated version.
+
 ## 1.3.5
 
 - Save Work, Home and Development Homebrew profiles. Review all missing packages before installing them together.

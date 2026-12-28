@@ -31,7 +31,7 @@ pub fn eligible(app: &App) -> bool {
     }
 }
 
-fn in_applications(path: &Path) -> bool {
+pub(crate) fn in_applications(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "app")
         && path.parent().is_some_and(|dir| {
             dir == Path::new("/Applications")

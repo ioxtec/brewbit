@@ -22,6 +22,8 @@ mod platform;
 mod policy;
 mod process;
 mod progress;
+mod rollback;
+mod rollback_ui;
 mod security;
 mod security_ui;
 mod settings;

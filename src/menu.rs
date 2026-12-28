@@ -188,6 +188,9 @@ define_class!(
             self.start(Trigger::Manual);
         }
 
+        #[unsafe(method(rollbackApps:))]
+        fn rollback_apps(&self,_sender:&AnyObject){self.maintenance(Task::RollbackList);}
+
         #[unsafe(method(backupProfiles:))]
         fn backup_profiles(&self, _sender:&AnyObject) {
             self.ivars().panel.close();
@@ -474,6 +477,9 @@ impl Controller {
         }
         state.panel.close();
         let (refresh, title) = match &task {
+            Task::RollbackList | Task::Rollback(_) | Task::Retention => {
+                (false, tr::rollback_title())
+            }
             Task::Privacy(_) => (false, tr::sec_scanning()),
             Task::Security(online) => (*online, tr::sec_scanning()),
             Task::Compare | Task::Sync(_) | Task::Profile(_) => (false, tr::backup_title()),
@@ -595,6 +601,9 @@ impl Controller {
         self.browser().update(true, tr::checking_available());
         self.draw();
         state.worker.replace(Some(thread::spawn(move || {
+            if trigger == Trigger::Scheduled {
+                crate::rollback::prune()
+            }
             let prefs = if trigger == Trigger::Scheduled && crate::backup::enabled() {
                 crate::backup::scheduled();
                 Preferences::load()
@@ -963,6 +972,12 @@ impl Controller {
             Some(sel!(backupProfiles:)),
             !busy,
         );
+        add(
+            &apps,
+            tr::rollback_title(),
+            Some(sel!(rollbackApps:)),
+            !busy,
+        );
         add(&apps, tr::migration(), Some(sel!(migratePackages:)), !busy);
 
         let updates = group(tr::updates_menu());
@@ -1165,6 +1180,7 @@ pub fn run(verify: bool, interface_only: bool) {
             browser.verify_inventory();
             cleanup_ui::verify(mtm);
             crate::backup_ui::verify(mtm);
+            crate::rollback_ui::verify(mtm);
             crate::security_ui::verify(mtm);
             state.panel.render(&controller, &d, browser, updater);
             assert!(state.panel.popover().contentSize().height > 0.);

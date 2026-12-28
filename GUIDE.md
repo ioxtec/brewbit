@@ -376,3 +376,34 @@ contains the computer name, Homebrew packages, top-level apps in /Applications
 and ~/Applications, available versions and up to 100 install, update or removal
 events from the last 30 days. Compare Macs lists differences under each Mac,
 followed by its recent activity. A version change appears on both sides.
+
+## Previous app versions
+
+Open **Apps → Previous app versions → Settings** to enable local copies.
+They are off by default. Choose 1, 5 or 10 GB and 7, 14 or 30 days
+(defaults: 5 GB and 14 days). Saving these settings, scheduled checks,
+listing copies and completing a backup enforce both limits, newest first.
+Turning off new copies leaves existing ones subject to expiry. Files stay
+in `~/Library/Application Support/Brewbit/Rollback.noindex` on this Mac.
+
+Brewbit attempts a copy before upgrading an eligible direct Homebrew cask
+with a known app artifact or replacing an app from Sparkle or GitHub.
+Backups are best effort. Updates can proceed without one. Only successful
+upgrades with a matching Developer ID team and increasing numeric app
+version qualify. PKG installers, formulae, App Store apps, Brewbit itself
+and upgrades performed outside the main updater are excluded.
+
+The list shows snapshots matching the currently installed version.
+A warning indicates a rejected launch from Brewbit or a matching macOS
+crash report found when opening the list. This does not prove that the
+upgrade caused a crash. Brewbit never test-launches apps automatically.
+
+Quit the app and confirm the replacement. Brewbit checks the bundle ID,
+version, signing team, Sparkle key, Gatekeeper assessment, macOS minimum
+and arm64 support before swapping the bundles. It requires write access.
+Restoring can reintroduce security issues and does not restore user data,
+plugins or helper tools. Newer data may be incompatible with older apps.
+
+Brewbit adds an update rule for the rejected external release. Homebrew
+receipts are unchanged, so Homebrew may still show the newer version.
+Use Homebrew to reinstall the current cask if you need to reconcile it.

@@ -585,15 +585,22 @@ impl Browser {
             .get(tag as usize)
             .and_then(|app| app.local_path.as_deref())
             .and_then(bundle);
-        self.open(url, tr::launch_error());
+        let path = url.as_ref().and_then(|url| url.path());
+        if !self.open(url, tr::launch_error())
+            && let Some(path) = path
+        {
+            crate::rollback::rejected(path.to_string().into());
+        }
     }
 
-    fn open(&self, url: Option<Retained<NSURL>>, error: &str) {
+    fn open(&self, url: Option<Retained<NSURL>>, error: &str) -> bool {
         if !url.is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url)) {
             let text = NSString::from_str(error);
             self.message.setStringValue(&text);
             self.message.setToolTip(Some(&text));
+            return false;
         }
+        true
     }
 
     pub fn select(&self, tag: isize, mtm: MainThreadMarker) -> Option<App> {

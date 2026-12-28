@@ -60,6 +60,16 @@ pub fn rules() -> Result<Vec<Rule>, String> {
     };
     serde_json::from_str(&value.to_string()).map_err(|e| e.to_string())
 }
+pub fn skip_restored(bundle: &str, version: &str) {
+    let rule = Rule {
+        name: format!("app:{bundle}"),
+        cask: true,
+        version: Some(version.into()),
+    };
+    if rules().is_ok_and(|list| !list.contains(&rule)) {
+        toggle(rule)
+    }
+}
 pub fn toggle(rule: Rule) {
     let Ok(mut list) = rules() else { return };
     if list.contains(&rule) {
