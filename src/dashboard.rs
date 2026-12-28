@@ -141,35 +141,50 @@ pub fn load() -> Result<String> {
 }
 
 type Present = unsafe extern "C" fn(*const libc::c_char) -> bool;
-fn presenter() -> Option<Present> {
-    static FUNCTION: OnceLock<Option<Present>> = OnceLock::new();
-    *FUNCTION.get_or_init(|| {
-        let exe = std::env::current_exe().ok()?;
-        let contents = exe.parent()?.parent()?;
-        if contents.file_name()? != "Contents" {
-            return None;
-        }
-        let path = contents.join("Frameworks/BrewbitDashboard.dylib");
-        if path.is_symlink() || !path.is_file() {
-            return None;
-        }
-        let path = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
-        // SAFETY: Load only the embedded library, and keep it resident for the window lifetime.
-        unsafe {
-            let handle = libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
-            if handle.is_null() {
+type Search = unsafe extern "C" fn(bool) -> bool;
+struct Interface {
+    present: Present,
+    search: Search,
+}
+fn interface() -> Option<&'static Interface> {
+    static FUNCTION: OnceLock<Option<Interface>> = OnceLock::new();
+    FUNCTION
+        .get_or_init(|| {
+            let exe = std::env::current_exe().ok()?;
+            let contents = exe.parent()?.parent()?;
+            if contents.file_name()? != "Contents" {
                 return None;
             }
-            let symbol = libc::dlsym(handle, c"BrewbitShowDashboard".as_ptr());
-            if symbol.is_null() {
+            let path = contents.join("Frameworks/BrewbitDashboard.dylib");
+            if path.is_symlink() || !path.is_file() {
                 return None;
             }
-            Some(std::mem::transmute::<*mut libc::c_void, Present>(symbol))
-        }
-    })
+            let path = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
+            // SAFETY: Load only the embedded library, and keep it resident for the window lifetime.
+            unsafe {
+                let handle = libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+                if handle.is_null() {
+                    return None;
+                }
+                let symbol = libc::dlsym(handle, c"BrewbitShowDashboard".as_ptr());
+                let search = libc::dlsym(handle, c"BrewbitSearchControl".as_ptr());
+                if symbol.is_null() || search.is_null() {
+                    return None;
+                }
+                Some(Interface {
+                    present: std::mem::transmute::<*mut libc::c_void, Present>(symbol),
+                    search: std::mem::transmute::<*mut libc::c_void, Search>(search),
+                })
+            }
+        })
+        .as_ref()
+}
+pub fn search(_mtm: MainThreadMarker, show: bool) -> bool {
+    // SAFETY: The command runs on the main thread and passes only a C boolean.
+    interface().is_some_and(|ui| unsafe { (ui.search)(show) })
 }
 pub fn show(_mtm: MainThreadMarker, json: String) -> Result<()> {
-    let present = presenter().ok_or(tr::dashboard_error())?;
+    let present = interface().ok_or(tr::dashboard_error())?.present;
     let data = CString::new(json).map_err(|e| e.to_string())?;
     // SAFETY: Swift decodes the JSON synchronously on the AppKit main thread.
     if unsafe { present(data.as_ptr()) } {

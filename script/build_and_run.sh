@@ -12,7 +12,13 @@ elif pgrep -x brewbit >/dev/null; then
     exit 1
 fi
 ./script/sparkle.sh
-cargo build --release --locked
+./script/shortcuts.sh "$app"
+# Include the object hash in Cargo's fingerprint when only the intents changed.
+intent="$PWD/target/shortcuts/$(shasum -a 256 target/shortcuts/actions.o | cut -d' ' -f1).o"
+cp target/shortcuts/actions.o "$intent"
+cargo rustc --release --locked --bin brewbit -- \
+    -C link-arg="$intent" \
+    -L "native=$(xcrun --show-sdk-path)/usr/lib/swift" -C link-arg=-Wl,-rpath,/usr/lib/swift
 mkdir -p "$app/Contents/MacOS"
 cp target/release/brewbit "$app/Contents/MacOS/"
 cp script/Info.plist "$app/Contents/"

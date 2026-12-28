@@ -1,5 +1,6 @@
 """Verify the assembled ZIP, Sparkle feed and compatibility with the last release."""
 import hashlib
+import json
 import os
 import plistlib
 import subprocess
@@ -52,6 +53,10 @@ def verify(directory):
         app = Path(tmp) / "Brewbit.app"
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
         require(info["CFBundleShortVersionString"] == version, "Archive version mismatch")
+        shortcuts = json.loads((app / "Contents/Resources/Metadata.appintents/extract.actionsdata").read_bytes())
+        required = {"BrewbitSearch", "BrewbitCatalog", "BrewbitOverview"}
+        require(required <= set(shortcuts["actions"]), "Missing App Intents")
+        require(required <= {item["actionIdentifier"] for item in shortcuts["autoShortcuts"]}, "Missing shortcuts")
         widget = app / "Contents/PlugIns/BrewbitWidget.appex"
         widget_info = plistlib.loads((widget / "Contents/Info.plist").read_bytes())
         require((app / "Contents/Frameworks/BrewbitDashboard.dylib").is_file(), "Missing dashboard")

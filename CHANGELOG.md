@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.8
+
+- Search local apps and Brewbit actions with Option-Command-B. Send a query to the Homebrew catalog without installing anything.
+- Jump to search and Mac overview from the compact menu panel, filter version changes and use a native glass sidebar on supported Macs.
+- Open Quick Search, Mac Overview and the app catalog with Apple Shortcuts.
+
 ## 1.3.7
 
 - Open Mac overview from the menu for interactive 7- and 30-day charts, version changes, protection status, disk space and login information.

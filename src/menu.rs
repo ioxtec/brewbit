@@ -61,6 +61,7 @@ struct State {
     previous: RefCell<Option<Result<Summary, String>>>,
     last_time: RefCell<String>,
 
+    overview: RefCell<Option<JoinHandle<Result<String, String>>>>,
     worker: RefCell<Option<Worker>>,
     timer: RefCell<Option<Retained<NSTimer>>>,
     verify: bool,
@@ -257,7 +258,38 @@ define_class!(
         }
 
         #[unsafe(method(showDashboard:))]
-        fn show_dashboard(&self,_sender:&AnyObject){ self.maintenance(Task::Dashboard); }
+        fn show_dashboard(&self,_sender:&AnyObject){
+            self.ivars().panel.close();
+            if self.ivars().overview.borrow().is_some(){return}
+            self.ivars().overview.replace(Some(thread::spawn(crate::dashboard::load)));
+            // SAFETY: The repeating main-loop timer retains the controller until completion.
+            unsafe { NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
+                0.12,self,sel!(overviewReady:),None,true
+            ); }
+        }
+
+        #[unsafe(method(overviewReady:))]
+        fn overview_ready(&self,timer:&NSTimer){
+            let slot=&self.ivars().overview;
+            if slot.borrow().as_ref().is_some_and(|job|!job.is_finished()){return}
+            timer.invalidate();
+            if let Some(job)=slot.take(){
+                let result=job.join().unwrap_or_else(|_|Err(tr::dashboard_error().into()));
+                cleanup_ui::present(self.mtm(),result.map(cleanup_ui::Preview::Dashboard));
+            }
+        }
+
+        #[unsafe(method(quickSearch:))]
+        fn quick_search(&self,_sender:&AnyObject){
+            self.ivars().panel.close();
+            crate::dashboard::search(self.mtm(),true);
+        }
+
+        #[unsafe(method(catalogQuery:))]
+        fn catalog_query(&self,query:&NSString){
+            self.open_browser(false);
+            self.browser().set_query(query);
+        }
 
         #[unsafe(method(showActivity:))]
         fn show_activity(&self,_sender:&AnyObject) {
@@ -480,7 +512,6 @@ impl Controller {
         }
         state.panel.close();
         let (refresh, title) = match &task {
-            Task::Dashboard => (false, tr::dashboard_title()),
             Task::RollbackList | Task::Rollback(_) | Task::Retention => {
                 (false, tr::rollback_title())
             }
@@ -965,8 +996,9 @@ impl Controller {
             &menu,
             tr::dashboard_title(),
             Some(sel!(showDashboard:)),
-            !busy,
+            true,
         );
+        add(&menu, tr::quick_search(), Some(sel!(quickSearch:)), true);
         let apps = group(tr::apps());
         add(&apps, tr::search_apps(), Some(sel!(browseApps:)), true);
         let suggestions = self.browser().library.borrow().suggestions;
@@ -1142,6 +1174,7 @@ pub fn run(verify: bool, interface_only: bool) {
         previous: RefCell::new(None),
         last_time: RefCell::new(String::new()),
         status: NSStatusBar::systemStatusBar().statusItemWithLength(NSSquareStatusItemLength),
+        overview: RefCell::new(None),
         worker: RefCell::new(None),
         timer: RefCell::new(None),
         verify,
@@ -1168,6 +1201,12 @@ pub fn run(verify: bool, interface_only: bool) {
         }
     }
     let updater = &controller.ivars().updater;
+    if !verify {
+        crate::dashboard::search(mtm, false);
+    }
+    if interface_only {
+        assert!(crate::dashboard::search(mtm, true));
+    }
     let loaded = updater.start(&controller, verify);
     if verify {
         assert!(loaded, "Sparkle failed to load");

@@ -13,7 +13,6 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
 pub enum Task {
-    Dashboard,
     RollbackList,
     Rollback(Box<crate::rollback::Item>),
     Retention,
@@ -48,7 +47,6 @@ pub enum Preview {
 impl Task {
     pub fn run(self, progress: impl FnMut(String)) -> Result<Preview> {
         match self {
-            Self::Dashboard => crate::dashboard::load().map(Preview::Dashboard),
             Self::RollbackList => Ok(Preview::Copies(crate::rollback::list())),
             Self::Rollback(item) => crate::rollback::restore(*item).map(Preview::Finished),
             Self::Retention => {

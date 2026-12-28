@@ -148,7 +148,24 @@ impl Browser {
             btn
         };
         let side = NSView::initWithFrame(NSView::alloc(mtm), frame(0., 0., 204., 590.));
-        view.addSubview(&side);
+        // Resolve the new AppKit class at runtime to keep macOS 14 and 15 supported.
+        if objc2::runtime::AnyClass::get(c"NSGlassEffectView").is_some() {
+            use objc2_app_kit::NSGlassEffectView;
+            let glass = NSGlassEffectView::initWithFrame(
+                NSGlassEffectView::alloc(mtm),
+                frame(5., 5., 199., 580.),
+            );
+            glass.setCornerRadius(18.);
+            glass.setContentView(Some(&side));
+            view.addSubview(&glass);
+        } else {
+            use objc2_app_kit::{NSVisualEffectMaterial, NSVisualEffectView};
+            let material =
+                NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), side.frame());
+            material.setMaterial(NSVisualEffectMaterial::Sidebar);
+            material.addSubview(&side);
+            view.addSubview(&material);
+        }
         let body = NSView::initWithFrame(NSView::alloc(mtm), frame(204., 0., 686., 590.));
         view.addSubview(&body);
         let view = body;
@@ -392,6 +409,13 @@ impl Browser {
         self.filter();
     }
 
+    pub fn set_query(&self, query: &NSString) {
+        // Search the full catalog even if the previous visit was filtered to favorites.
+        self.collection.selectItemAtIndex(0);
+        self.search.setStringValue(query);
+        self.filter();
+    }
+
     pub fn toggle_pick(&self, tag: isize, favorite: bool) {
         {
             let lib = self.library.borrow();
@@ -468,8 +492,9 @@ impl Browser {
         self.library
             .replace(crate::catalog::build(index, Default::default(), &[]));
         self.busy.set(false);
-        self.search.setStringValue(ns_string!("Photoshop"));
-        self.filter();
+        self.collection.selectItemAtIndex(2);
+        self.set_query(ns_string!("Photoshop"));
+        assert_eq!(self.collection.indexOfSelectedItem(), 0);
         assert_eq!(self.results.borrow().len(), 1);
         self.toggle_pick(0, false);
         assert!(!self.checkout.isHidden());

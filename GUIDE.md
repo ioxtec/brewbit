@@ -428,3 +428,23 @@ days of activity. macOS schedules refreshes. The shared app group holds
 only a timestamp and daily counts of updates, failures and reclaimed bytes.
 The app's local history retains package names and version details.
 Ad hoc builds can render the dashboard but lack the production app group.
+
+## Interface and shortcuts
+
+Press **Option-Command-B** while Brewbit runs, or use the magnifying glass in
+the menu bar panel. The switch at the bottom of Quick Search disables or
+re-enables the global shortcut. If another app already owns the shortcut,
+open Quick Search from the menu and retry after resolving the conflict.
+
+Type an app name or a Brewbit action. Use the arrow keys to select a result,
+Return to open it and Escape to dismiss. Local results cover top-level apps in
+/Applications, ~/Applications, /System/Applications and the system Utilities
+folder. The Homebrew result opens the full catalog with the query prefilled.
+Opening a search result never requests package installation.
+
+The chart icon opens Mac overview even during background checks. Filter
+version changes by app name or version. The catalog sidebar uses the native
+glass effect on macOS 26 or later and sidebar material on earlier releases.
+
+In Apple Shortcuts, search for Brewbit to open Quick Search, Mac Overview
+or the app catalog. These actions open the corresponding interface.

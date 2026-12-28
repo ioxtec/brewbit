@@ -11,7 +11,7 @@ done
 flags=(-target arm64-apple-macos14.0 -parse-as-library -O -module-cache-path "$PWD/target/SwiftModuleCache")
 lib="$app/Frameworks/BrewbitDashboard.dylib"
 xcrun swiftc "${flags[@]}" -emit-library -Xlinker -install_name -Xlinker @rpath/BrewbitDashboard.dylib \
-    dashboard/Summary.swift dashboard/Dashboard.swift -o "$lib"
+    dashboard/Summary.swift dashboard/QuickSearch.swift dashboard/Dashboard.swift -o "$lib"
 xcrun swiftc "${flags[@]}" -application-extension dashboard/Summary.swift dashboard/Widget.swift \
     -o "$widget/Contents/MacOS/BrewbitWidget"
 codesign --force --sign - "$lib"

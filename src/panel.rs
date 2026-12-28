@@ -14,7 +14,7 @@ use std::{cell::RefCell, ptr::NonNull};
 const WIDTH: f64 = 344.;
 const ROW: f64 = 37.;
 const SECTION: f64 = 25.;
-const FOOTER: f64 = 54.;
+const FOOTER: f64 = 51.;
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
@@ -367,7 +367,19 @@ impl Panel {
         }
         for (x, name, tip, action) in [
             (
-                WIDTH - 70.,
+                WIDTH - 131.,
+                "chart.bar",
+                tr::dashboard_title(),
+                sel!(showDashboard:),
+            ),
+            (
+                WIDTH - 100.,
+                "magnifyingglass",
+                tr::quick_search(),
+                sel!(quickSearch:),
+            ),
+            (
+                WIDTH - 69.,
                 "gearshape",
                 tr::settings(),
                 sel!(openSettings:),
@@ -387,7 +399,7 @@ impl Panel {
                 tip,
                 action,
             );
-            b.setEnabled(action == sel!(moreActions:) || !d.busy);
+            b.setEnabled(action != sel!(openSettings:) || !d.busy);
         }
         let current = d
             .installing
@@ -668,7 +680,7 @@ impl Panel {
             let button = icon_button(
                 &root,
                 target,
-                rect(left, 8., spacing, 32.),
+                rect(left, 7., spacing, 32.),
                 image,
                 tip,
                 action,

@@ -2452,3 +2452,10 @@ message!(
     "Übersicht nicht verfügbar.",
     "No se puede abrir el panel."
 );
+message!(
+    quick_search,
+    "Quick Search…",
+    "Szybkie wyszukiwanie…",
+    "Schnellsuche…",
+    "Búsqueda rápida…"
+);

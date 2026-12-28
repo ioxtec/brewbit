@@ -93,10 +93,11 @@
 - [ ] Verify WidgetKit gallery registration and shared activity on a Developer ID signed installation.
 
 ## 1.3.8 — Interface
-- [ ] Redesign the main window with native controls and Liquid Glass on supported systems.
-- [ ] Refine the compact menu bar panel.
-- [ ] Add a global shortcut and Spotlight-style search.
-- [ ] Integrate with Apple Shortcuts.
+- [x] Redesign the main window with native controls and Liquid Glass on supported systems.
+- [x] Refine the compact menu bar panel.
+- [x] Add a global shortcut and Spotlight-style search.
+- [x] Integrate with Apple Shortcuts.
+- [ ] Verify global shortcut delivery and Shortcuts indexing on a signed installed copy.
 
 ## Additional ideas
 - [ ] Smart Delay: wait several days after release before updating.

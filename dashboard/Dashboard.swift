@@ -35,17 +35,34 @@ struct Dashboard: View {
     @State private var range = 7
     @State private var metric = Metric.updates
     @State private var selectedDate: Date?
+    @State private var filter = ""
     @State private var showAgents = false
     private var title: String { text("Mac overview", "Przegląd Maca", "Mac-Übersicht", "Panel del Mac") }
 
     var body: some View {
         let days = Array(month.suffix(range))
         let total = days.map(\.value).reduce(Day(), +)
-        let changes = report.changes.filter { $0.at >= (days.first?.date.timeIntervalSince1970 ?? 0) }
+        let changes = report.changes.filter {
+            $0.at >= (days.first?.date.timeIntervalSince1970 ?? 0)
+                && (filter.isEmpty || $0.name.localizedStandardContains(filter)
+                    || $0.version.localizedStandardContains(filter))
+        }
         VStack(spacing: 16) {
             HStack {
-                Text(title).font(.largeTitle.bold())
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.title.bold())
+                    Text(
+                        Date(timeIntervalSince1970: report.summary.at),
+                        format: .dateTime.weekday(.wide).day().month(.wide).hour().minute()
+                    )
+                    .font(.subheadline).foregroundStyle(.secondary)
+                }
                 Spacer()
+                Button {
+                    sendCommand("quickSearch:")
+                } label: {
+                    Label(text("Search", "Szukaj", "Suchen", "Buscar"), systemImage: "magnifyingglass")
+                }.buttonStyle(.borderless).padding(.horizontal, 12).frame(height: 30).quickSurface()
                 Picker("", selection: $range) {
                     Text(text("7 days", "7 dni", "7 Tage", "7 días")).tag(7)
                     Text(text("30 days", "30 dni", "30 Tage", "30 días")).tag(30)
@@ -163,10 +180,18 @@ struct Dashboard: View {
                     }.buttonStyle(.link)
                 }.frame(width: 224, alignment: .leading).frame(maxHeight: .infinity, alignment: .top).card()
                 VStack(alignment: .leading) {
-                    Label(
-                        text("Version changes", "Zmiany wersji", "Versionsverlauf", "Cambios de versión"),
-                        systemImage: "clock.arrow.circlepath"
-                    ).font(.headline)
+                    HStack {
+                        Label(
+                            text("Version changes", "Zmiany wersji", "Versionsverlauf", "Cambios de versión"),
+                            systemImage: "clock.arrow.circlepath"
+                        ).font(.headline)
+                        Spacer()
+                        TextField(
+                            text("App or version", "Aplikacja lub wersja", "App oder Version", "App o versión"),
+                            text: $filter
+                        )
+                        .textFieldStyle(.roundedBorder).frame(width: 164)
+                    }
                     if changes.isEmpty {
                         Text(
                             text(
@@ -193,14 +218,14 @@ struct Dashboard: View {
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).card()
             }
-        }.padding(20).frame(minWidth: 720, minHeight: 660)
-            .background(Color(nsColor: .windowBackgroundColor))
+        }.padding(20).frame(minWidth: 720, minHeight: 680)
     }
 }
 
 extension View {
     fileprivate func card() -> some View {
-        padding(15).background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 14))
+        padding(15).background(.quaternary.opacity(0.38), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(.separator.opacity(0.55)))
     }
 }
 
