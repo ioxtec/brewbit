@@ -1,5 +1,7 @@
 # Brewbit roadmap
 
+[Next milestones](#next-milestones) · [Release history](CHANGELOG.md) · [User guide](GUIDE.md)
+
 ## 0.3.0 — Update controls
 - [x] Respect Homebrew pins and wait for idle when configured.
 - [x] Optionally start scheduled installs only on AC power or between 01:00 and 06:00 local time. Explain delays and preserve manual override.
@@ -38,7 +40,8 @@
 
 ## 1.0.0 — Release quality
 - [x] Review accessibility, localization, performance, signing, notarization and upgrade reliability.
-- [ ] Sign with Developer ID, notarize and validate a downloaded build on a clean Mac.
+- [x] Sign and notarize the application and installer with Developer ID.
+- [ ] Validate a downloaded build on a clean Mac.
 
 ## 1.1.0 — Installed applications
 - [x] List Homebrew, App Store and standalone applications together and confirm removal.
@@ -99,12 +102,43 @@
 - [x] Integrate with Apple Shortcuts.
 - [ ] Verify global shortcut delivery and Shortcuts indexing on a signed installed copy.
 
-## Additional ideas
-- [ ] Smart Delay: wait several days after release before updating.
-- [ ] Update Radar: preview release notes and highlight important changes.
-- [ ] App Watch: notify when manually installed apps become available in Homebrew.
-- [ ] Drag and drop an app to adopt it or uninstall it.
-- [ ] License Wallet: manage subscriptions and keep license keys in Keychain.
-- [ ] Brewbit Doctor: diagnose Homebrew problems and offer safe repairs.
-- [ ] Silent Hours: suggest maintenance windows based on typical idle time.
-- [ ] Coffee Break: immediately start queued updates and planned cleanup.
+## Next milestones
+
+These milestones describe planned work. See the [README](README.md) for features available today.
+
+### 1.3.9 — Brewbit Doctor
+
+- [ ] Check Homebrew health, missing dependencies, package conflicts, permissions and unavailable or stale sources.
+- [ ] Show the last successful check and latest error for each provider. Inspect Sparkle, the running bundle path, installed version and optional administrator helper.
+- [ ] Add a Mac overview health summary with individual findings, explanations and repair previews.
+- [ ] Run diagnostics once a day in the background. Notify only when action is needed and avoid duplicate alerts for unchanged findings.
+- [ ] Retry transient failures and refresh Brewbit-owned caches automatically. Ask before changing installed packages, permissions or privileged components.
+- [ ] Recheck after a repair and record its outcome in the activity log.
+
+### 1.4.0 — Update Intelligence
+
+- [ ] **Update Radar** — Preview release notes, link to the original source and highlight security fixes or breaking changes when explicitly documented.
+- [ ] **Smart Delay** — Let users wait a configurable number of days after publication. Show when the update becomes eligible and allow a manual override.
+- [ ] **Update Confidence** — Show the evidence behind each recommendation, including release age, signing team changes, security advisories, rollback availability and prior local failures.
+- [ ] Distinguish “update now”, “wait”, “review” and “unknown”. Explain missing or conflicting evidence. Never treat missing data as a safety signal.
+- [ ] Keep signature checks, compatibility checks and explicit holds in force regardless of the recommendation. Define how urgent security fixes interact with delays.
+
+### 1.4.1 — App Watch
+
+- [ ] Watch manually installed apps for new Homebrew matches and notify once per new match.
+- [ ] Preview the match and source before adoption. Allow dismissing or ignoring a suggestion.
+
+### 1.4.2 — Coffee Break
+
+- [ ] **Silent Hours** — Suggest maintenance windows from local idle patterns and let the user accept or adjust them.
+- [ ] **Coffee Break** — Offer one action to start queued updates and previously approved cleanup. Preview the work and respect holds, running apps and cleanup exclusions.
+
+### 1.4.3 — Drag & Drop
+
+- [ ] Accept an app dropped onto Brewbit and offer Homebrew adoption or uninstallation where supported.
+- [ ] Verify the target and preview affected files. Require confirmation before making changes.
+
+### 1.4.4 — License Wallet
+
+- [ ] Track licenses, subscriptions, renewal dates and optional reminders.
+- [ ] Keep license keys in macOS Keychain. Exclude secrets from logs, exports and shared activity.
