@@ -14,7 +14,7 @@ printf '%s\n' "$out/actions.swiftconstvalues" > "$out/values"
 echo '["AppIntent","AppShortcutsProvider","AppEnum","AppEntity"]' > "$out/protocols.json"
 xcrun swiftc -target "$triple" -module-name BrewbitActions -parse-as-library -O \
     -module-cache-path "$PWD/target/SwiftModuleCache" -emit-object dashboard/Shortcuts.swift \
-    -Xfrontend -const-gather-protocols-list -Xfrontend "$out/protocols.json" \
+    -Xfrontend -const-gather-protocols-file -Xfrontend "$out/protocols.json" \
     -emit-const-values-path "$out/actions.swiftconstvalues" -o "$out/actions.o"
 xcrun appintentsmetadataprocessor --output "$1/Contents/Resources" --toolchain-dir "$toolchain" \
     --module-name BrewbitActions --sdk-root "$sdk" --xcode-version "$(xcodebuild -version | awk '/Build version/{print $3}')" \
